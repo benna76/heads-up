@@ -1,0 +1,4120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1412">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Heads Up">
+<meta name="format-detection" content="telephone=no">
+<meta name="referrer" content="no-referrer">
+<title>Heads Up Hold’em</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='82' font-size='90' text-anchor='middle' x='50' fill='%23e8b84b'%3E%E2%99%A0%3C/text%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #0d1412;
+  --panel: #17211d;
+  --field: #0f1714;
+  --line: rgba(255, 255, 255, 0.11);
+  --text: #eef3ef;
+  --muted: #9aaca2;
+  --gold: #e8b84b;
+  --cw: clamp(34px, min(11.5vw, 7.4vh), 76px);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { color-scheme: dark; }
+body {
+  margin: 0;
+  background: radial-gradient(120% 90% at 50% 0%, #16251f 0%, var(--bg) 60%) fixed var(--bg);
+  color: var(--text);
+  font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+html, body { overscroll-behavior-y: contain; } /* no pull-to-refresh in the middle of a hand */
+h1, h2, h3 { margin: 0; line-height: 1.2; }
+h2 { font-size: 1.15rem; }
+h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 14px 0 8px; }
+p { margin: 0; }
+.muted { color: var(--muted); font-size: 0.9rem; }
+.up { color: #63d692; }
+.down { color: #ff857b; }
+.grow { flex: 1; }
+
+/* ---------- controls ---------- */
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button, input, select, summary, label { touch-action: manipulation; } /* quick taps don't zoom */
+button:disabled { opacity: 0.45; cursor: default; }
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+input, select { background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  background: #26342d; border: 1px solid var(--line); border-radius: 12px; padding: 10px 16px; font-weight: 600;
+}
+.btn:hover:not(:disabled) { filter: brightness(1.15); }
+.btn.primary, .btn.raise { background: linear-gradient(#f3c862, #d59d2c); border-color: transparent; color: #1d1503; }
+.btn.fold, .btn.danger { background: #6b2c2c; }
+.btn.call { background: #1f5f88; }
+.btn.small { padding: 6px 12px; font-size: 0.9rem; border-radius: 10px; }
+.btn.big { padding: 13px 16px; font-size: 1.08rem; flex-direction: column; gap: 0; }
+.btn small { font-weight: 400; font-size: 0.8rem; opacity: 0.75; }
+.icon { background: none; border: 0; border-radius: 8px; padding: 8px 10px; }
+.icon:hover { background: rgba(255, 255, 255, 0.08); }
+.link { background: none; border: 0; padding: 0; color: var(--gold); text-decoration: underline; }
+.chip-btn { background: #1d2a24; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 0.85rem; }
+.chip-btn:hover { border-color: var(--gold); }
+
+.face { display: inline-block; flex: none; width: 44px; aspect-ratio: 1; border-radius: 50%; overflow: hidden; line-height: 0; }
+.face svg { width: 100%; height: 100%; }
+.face.big { width: 76px; }
+.face.huge { width: min(62vw, 240px); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); }
+
+/* ---------- page frames ---------- */
+.screen { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+.bar { display: flex; align-items: center; gap: 8px; padding: 8px 10px; padding-top: calc(8px + env(safe-area-inset-top)); border-bottom: 1px solid var(--line); }
+.panel { width: 100%; max-width: 460px; margin: 0 auto; padding: 18px 16px 32px; display: flex; flex-direction: column; gap: 14px; }
+
+/* ---------- start page ---------- */
+.hero { text-align: center; padding-top: 10px; }
+.hero .suits { color: var(--gold); letter-spacing: 0.45em; padding-left: 0.45em; }
+.hero h1 { font: 700 2.7rem Georgia, "Times New Roman", serif; }
+.me-card { display: flex; align-items: center; gap: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 14px; }
+.me-card > div { flex: 1; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.me-card input { width: 100%; font-weight: 600; }
+.face-btn { background: none; border: 0; padding: 0; border-radius: 50%; line-height: 0; }
+.menu { display: flex; flex-direction: column; gap: 10px; }
+.join { display: flex; gap: 8px; }
+.join input { flex: 1; text-transform: uppercase; letter-spacing: 0.18em; font-weight: 700; text-align: center; }
+.join input::placeholder { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.join .btn { min-width: 110px; }
+.banner { display: flex; align-items: center; gap: 8px; background: #2b2512; border: 1px solid rgba(232, 184, 75, 0.45); border-radius: 12px; padding: 8px 6px 8px 14px; margin-bottom: 8px; font-size: 0.92rem; }
+.banner span { flex: 1; }
+
+/* ---------- setup and lobby ---------- */
+label { display: flex; flex-direction: column; gap: 5px; font-size: 0.85rem; color: var(--muted); }
+label > input, label > select { color: var(--text); font-size: 1rem; }
+.segmented { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--field); border-radius: 14px; padding: 4px; }
+.segmented button { background: none; border: 0; border-radius: 10px; padding: 9px; font-weight: 600; }
+.segmented button.on { background: var(--gold); color: #1d1503; }
+.group { display: flex; flex-direction: column; gap: 14px; }
+.code { font: 800 2.5rem ui-monospace, Consolas, monospace; letter-spacing: 0.22em; padding-left: 0.22em; text-align: center; user-select: all; color: var(--gold); }
+.small-code { font-size: 1rem; letter-spacing: 0; padding: 0; word-break: break-all; }
+.lobby { text-align: center; align-items: stretch; }
+.lobby #l-body { display: flex; flex-direction: column; gap: 14px; align-items: center; }
+.status { text-align: center; color: var(--muted); }
+.status.bad { color: #ff857b; font-weight: 600; max-width: 460px; }
+.versus { display: flex; justify-content: center; align-items: flex-start; gap: 16px; }
+.versus > div { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 108px; text-align: center; }
+.versus > i { align-self: center; font-style: normal; color: var(--muted); }
+.versus .empty .face { display: grid; place-items: center; background: var(--field); color: var(--muted); font-size: 1.8rem; line-height: 1; border: 2px dashed var(--line); }
+
+/* ---------- look editor ---------- */
+.editor { display: grid; grid-template-columns: 270px 1fr; gap: 20px; width: 100%; max-width: 940px; margin: 0 auto; padding: 16px; align-items: start; }
+.preview { display: flex; flex-direction: column; align-items: center; gap: 14px; position: sticky; top: 12px; }
+.moods { display: flex; gap: 14px; }
+.moods figure { margin: 0; text-align: center; font-size: 0.72rem; color: var(--muted); }
+.moods .face { width: 54px; }
+#e-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+#e-tabs button { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; font-size: 0.9rem; font-weight: 600; }
+#e-tabs button.on { background: var(--gold); color: #1d1503; border-color: transparent; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; }
+.grid:has(.colour) { grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); }
+.option { display: flex; flex-direction: column; align-items: center; gap: 4px; background: var(--panel); border: 2px solid transparent; border-radius: 12px; padding: 6px 2px; }
+.option.on { border-color: var(--gold); background: #24301f; }
+.option .face { width: 58px; }
+.option small { font-size: 0.7rem; color: var(--muted); line-height: 1.2; text-align: center; }
+.option.colour { padding: 6px; }
+.swatch { width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.25); }
+
+/* ---------- table ---------- */
+#screen-table { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; -webkit-user-select: none; user-select: none; }
+#t-drawer { -webkit-user-select: text; user-select: text; }
+#screen-table .bar { border: 0; padding-bottom: 2px; }
+#t-info { font-size: 0.88rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+#t-unread:not(:empty) { margin-left: 5px; background: #d94b45; border-radius: 999px; padding: 0 6px; font-size: 0.75rem; }
+#t-banner { text-align: center; font-size: 0.82rem; color: var(--gold); }
+.stage { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: center; padding: 2px 8px; }
+.felt {
+  position: relative; isolation: isolate; width: min(100%, 880px); height: 100%; max-height: 640px;
+  display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto; justify-items: center; align-items: center;
+}
+.felt::before {
+  content: ""; position: absolute; z-index: -1; inset: 34px 0; border-radius: 46% / 50%;
+  background: radial-gradient(70% 70% at 50% 45%, #23845a 0%, #125238 75%, #0e432e 100%);
+  border: 11px solid #3d2819; box-shadow: 0 0 0 2px #6d4a2c inset, 0 18px 50px rgba(0, 0, 0, 0.55);
+}
+.seat { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; z-index: 3; } /* above the bet chips, so speech bubbles are too */
+.seat.top { flex-direction: column-reverse; }
+.seat.top .holding { order: -1; } /* under their cards, not above their name */
+.hole { display: flex; gap: 4px; min-height: calc(var(--cw) * 1.4); }
+.seat.top .hole { --cw: clamp(30px, min(10vw, 6.4vh), 64px); }
+.plate { display: flex; align-items: center; gap: 9px; background: rgba(9, 14, 12, 0.9); border: 2px solid var(--line); border-radius: 999px; padding: 3px 16px 3px 3px; transition: border-color 0.2s, box-shadow 0.2s; }
+.who { position: relative; line-height: 0; }
+.who .face { width: clamp(42px, 7.4vh, 66px); }
+.button-chip { position: absolute; right: -5px; bottom: -2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; color: #14171a; font: 800 11px/20px system-ui, sans-serif; text-align: center; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); }
+.info { min-width: 74px; line-height: 1.25; }
+.name { font-weight: 700; white-space: nowrap; }
+.stack { color: var(--gold); font-weight: 700; font-variant-numeric: tabular-nums; }
+.tag { font-size: 0.75rem; font-weight: 700; border-radius: 999px; padding: 2px 9px; background: #33453c; white-space: nowrap; }
+.tag.fold { background: #5d3434; }
+.tag.call, .tag.check { background: #1f5f88; }
+.tag.bet, .tag.raise, .tag.allin { background: #d59d2c; color: #1d1503; }
+.tag.blind { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+.seat.active .plate { border-color: var(--gold); animation: glow 1.4s ease-in-out infinite alternate; }
+.seat.winner .plate { border-color: #63d692; box-shadow: 0 0 24px rgba(99, 214, 146, 0.65); }
+@keyframes glow { from { box-shadow: 0 0 4px rgba(232, 184, 75, 0.3); } to { box-shadow: 0 0 22px rgba(232, 184, 75, 0.85); } }
+.holding { font-size: 0.8rem; font-weight: 600; min-height: 1.3em; text-shadow: 0 1px 3px #000; }
+.bubble { position: absolute; left: 50%; bottom: calc(100% - 14px); transform: translateX(-50%); z-index: 5; background: #f6f2e6; color: #16190f; border-radius: 14px; padding: 6px 12px; font-weight: 600; white-space: nowrap; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); animation: pop 0.2s ease-out; }
+.seat.top .bubble { bottom: auto; top: calc(100% - 14px); }
+@keyframes pop { from { opacity: 0; scale: 0.6; } }
+
+.bet { display: flex; align-items: center; gap: 6px; min-height: 22px; font-weight: 700; z-index: 2; text-shadow: 0 1px 3px #000; font-variant-numeric: tabular-nums; }
+.chip { width: 17px; height: 17px; border-radius: 50%; background: #c8362f; border: 3px dashed #fff; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5); }
+.middle { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; z-index: 2; min-height: 0; }
+#t-pot { background: rgba(0, 0, 0, 0.38); border-radius: 999px; padding: 2px 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#t-board { display: flex; gap: clamp(3px, 1vw, 8px); }
+#t-msg { min-height: 1.4em; padding: 0 20px; text-align: center; font-weight: 700; font-size: 0.95rem; text-shadow: 0 1px 4px #000; }
+
+/* ---------- cards ---------- */
+.card {
+  width: var(--cw); height: calc(var(--cw) * 1.4); flex: none; border-radius: calc(var(--cw) * 0.11);
+  background: linear-gradient(160deg, #fff, #eceae3); color: #17191e; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1;
+  animation: deal 0.28s ease-out;
+}
+.card b { font-size: calc(var(--cw) * 0.54); letter-spacing: -0.04em; }
+.card i { font-style: normal; font-size: calc(var(--cw) * 0.52); font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", sans-serif; }
+.s-h, .s-d { color: #c8142f; }
+.four-colour .s-d { color: #1566cf; }
+.four-colour .s-c { color: #148042; }
+.card.back { background: repeating-linear-gradient(45deg, #7d202c 0 5px, #96303d 5px 10px); border: 3px solid #f2ede2; }
+.card.mucked { opacity: 0.32; }
+.card.hi { box-shadow: 0 0 0 3px var(--gold), 0 0 16px rgba(232, 184, 75, 0.8); translate: 0 -4px; }
+.card.dim { filter: brightness(0.6); }
+.card.mini { --cw: 25px; box-shadow: none; animation: none; }
+.slot { width: var(--cw); height: calc(var(--cw) * 1.4); border-radius: calc(var(--cw) * 0.11); border: 2px dashed rgba(255, 255, 255, 0.14); }
+@keyframes deal { from { opacity: 0; transform: translateY(-14px) scale(0.92); } }
+
+/* ---------- buttons under the table ---------- */
+#t-actions { min-height: 152px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 7px; padding: 4px 10px calc(10px + env(safe-area-inset-bottom)); }
+.row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; width: 100%; max-width: 560px; }
+.moves .btn { flex: 1; min-height: 48px; font-size: 1.02rem; padding: 8px 10px; font-variant-numeric: tabular-nums; }
+.sizing { width: 100%; max-width: 560px; display: flex; flex-direction: column; gap: 4px; }
+.presets { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; }
+.slider { display: flex; align-items: center; gap: 10px; }
+.slider input[type="range"] { flex: 1; accent-color: var(--gold); padding: 0; background: none; border: 0; }
+.slider input[type="number"] { width: 92px; padding: 5px 8px; font-weight: 700; text-align: right; }
+
+/* ---------- side drawer, pop-ups ---------- */
+#t-drawer { position: fixed; inset: 0 0 0 auto; width: 320px; z-index: 20; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); background: #111a16; border-left: 1px solid var(--line); box-shadow: -18px 0 40px rgba(0, 0, 0, 0.5); }
+@media (min-width: 761px) { #screen-table.with-drawer { padding-right: 320px; } }
+/* On a phone the drawer covers the felt but leaves your buttons showing. */
+@media (max-width: 760px) { #t-drawer { inset: 0 0 auto 0; width: 100%; height: calc(100dvh - 195px); border: 0; border-bottom: 1px solid var(--line); } }
+#t-drawer header { display: flex; justify-content: space-between; align-items: center; }
+#t-drawer h3 { margin: 0; }
+#t-drawer ul { flex: 1; overflow: auto; }
+#t-drawer form { display: flex; gap: 6px; }
+#t-drawer form input { flex: 1; }
+.quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.chat { list-style: none; margin: 0; padding: 0; font-size: 0.93rem; overflow-wrap: anywhere; }
+.chat li { padding: 3px 0; }
+.hands { list-style: none; margin: 0; padding: 0; font-size: 0.9rem; }
+.hands li { border-top: 1px solid var(--line); padding: 8px 0; }
+.hands em { font-style: normal; color: var(--muted); }
+.cards { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; margin-top: 4px; }
+.cards.shown span { display: inline-flex; align-items: center; gap: 3px; margin-right: 10px; font-size: 0.82rem; }
+
+#modal { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 16px; background: rgba(2, 6, 4, 0.68); }
+.sheet { width: min(400px, 100%); max-height: 88vh; overflow: auto; background: #18231e; border: 1px solid var(--line); border-radius: 20px; padding: 20px; text-align: center; box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6); }
+.sheet h2 { margin-bottom: 14px; }
+.sheet-body { display: flex; flex-direction: column; gap: 12px; }
+.sheet-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px; }
+.sheet-actions:empty { display: none; }
+.stacked { display: flex; flex-direction: column; gap: 8px; }
+.versus b { font-size: 1.35rem; }
+.versus small { color: var(--muted); font-size: 0.78rem; }
+
+#toast { position: fixed; left: 50%; bottom: 22px; z-index: 40; transform: translate(-50%, 16px); opacity: 0; pointer-events: none; background: #f4f1e6; color: #151a17; border-radius: 999px; padding: 9px 18px; font-weight: 600; white-space: nowrap; transition: opacity 0.2s, transform 0.2s; }
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- record of games ---------- */
+.record { width: 100%; max-width: 620px; margin: 0 auto; padding: 14px 14px 40px; }
+.score { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 16px 12px 12px; margin-bottom: 14px; text-align: center; }
+.score table { width: 100%; border-collapse: collapse; margin: 12px 0 6px; font-variant-numeric: tabular-nums; }
+.score td { width: 32%; padding: 5px; font-weight: 700; border-top: 1px solid var(--line); }
+.score th { padding: 5px; font-weight: 400; font-size: 0.83rem; color: var(--muted); border-top: 1px solid var(--line); }
+.games { list-style: none; margin: 0; padding: 0; }
+.games > li { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; }
+summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; }
+summary small { display: block; color: var(--muted); }
+.outcome { text-align: right; font-weight: 600; }
+.detail { padding: 0 12px 12px; }
+.empty-note { text-align: center; padding: 40px 0; }
+
+/* ---------- small screens ---------- */
+@media (max-width: 720px) {
+  .editor { grid-template-columns: 1fr; gap: 10px; }
+  .preview { position: static; gap: 10px; }
+  .face.huge { width: 150px; }
+  .felt::before { border-radius: 40% / 24%; border-width: 8px; }
+  .hero h1 { font-size: 2.2rem; }
+}
+@media (max-height: 620px) {
+  :root { --cw: clamp(30px, min(9vw, 7vh), 60px); }
+  .holding { display: none; }
+  #t-actions { min-height: 132px; gap: 4px; }
+  .moves .btn { min-height: 40px; }
+  .presets .chip-btn { padding: 2px 9px; font-size: 0.78rem; }
+}
+/* A phone on its side: buttons beside the table, and cards beside names. */
+@media (orientation: landscape) and (max-height: 500px) {
+  :root { --cw: clamp(28px, 10.5vh, 52px); }
+  #screen-table {
+    display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: auto auto minmax(0, 1fr);
+    padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  }
+  #screen-table .bar, #t-banner { grid-column: 1 / -1; }
+  #screen-table .bar { padding-top: 2px; }
+  .stage { grid-row: 3; grid-column: 1; padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+  #t-actions { grid-row: 3; grid-column: 2; min-height: 0; overflow: auto; justify-content: center; padding: 4px 8px; }
+  .seat, .seat.top { flex-direction: row; gap: 8px; }
+  .seat.top .hole { --cw: clamp(28px, 10.5vh, 52px); }
+  .felt::before { inset: 22px 0; border-width: 6px; border-radius: 46% / 50%; }
+  .holding { display: none; }
+  .who .face { width: 38px; }
+  .bet { min-height: 17px; font-size: 0.85rem; }
+  .middle { gap: 3px; }
+  #t-msg { min-height: 1.2em; font-size: 0.82rem; }
+  /* Chat and hands cover the table, so your buttons stay in reach. */
+  #screen-table.with-drawer { padding-right: env(safe-area-inset-right); }
+  #t-drawer { inset: 0 300px 0 0; width: auto; height: auto; border: 0; border-right: 1px solid var(--line); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+
+<section class="screen" id="screen-home">
+  <div class="panel">
+    <header class="hero">
+      <div class="suits" aria-hidden="true">♠♥♦♣</div>
+      <h1>Heads Up</h1>
+      <p class="muted">No-Limit Hold’em for two</p>
+    </header>
+    <div class="me-card">
+      <button class="face-btn" id="h-face" aria-label="Change your look"></button>
+      <div>
+        <input id="h-name" maxlength="16" placeholder="Type your name" autocomplete="off" aria-label="Your name">
+        <button class="link" id="h-look">Change your look</button>
+      </div>
+    </div>
+    <div id="h-resume"></div>
+    <div class="menu">
+      <button class="btn primary big" id="h-host">Host a table<small>Play online – you get a code for your mate</small></button>
+      <form class="join" id="h-join">
+        <input id="h-code" maxlength="9" placeholder="Got a code?" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-label="Table code">
+        <button class="btn big">Join</button>
+      </form>
+      <button class="btn big" id="h-local">Same screen<small>One device, peek in turn</small></button>
+      <button class="btn big" id="h-history">Our games<small>Score and hand history</small></button>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="screen-editor" hidden>
+  <header class="bar">
+    <button class="icon" id="e-back" aria-label="Back">←</button>
+    <h2 id="e-title">Your look</h2>
+    <div class="grow"></div>
+    <button class="btn small" id="e-random">Surprise me</button>
+    <button class="btn small primary" id="e-done">Done</button>
+  </header>
+  <div class="editor">
+    <div class="preview">
+      <div id="e-preview"></div>
+      <div class="moods" id="e-moods"></div>
+    </div>
+    <div>
+      <nav id="e-tabs"></nav>
+      <div id="e-options"></div>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="screen-setup" hidden>
+  <header class="bar">
+    <button class="icon" id="s-back" aria-label="Back">←</button>
+    <h2 id="s-title">New table</h2>
+  </header>
+  <div class="panel">
+    <div class="me-card" id="s-mate">
+      <button class="face-btn" id="s-mate-face" aria-label="Change your mate’s look"></button>
+      <div>
+        <input id="s-mate-name" maxlength="16" placeholder="Your mate’s name" autocomplete="off" aria-label="Your mate’s name">
+        <button class="link" id="s-mate-look">Change their look</button>
+      </div>
+    </div>
+    <div class="segmented" id="s-type">
+      <button type="button" data-v="cash">Cash game</button>
+      <button type="button" data-v="sng">Sit &amp; Go</button>
+    </div>
+    <label>Money
+      <select id="s-currency">
+        <option value="">Just chips</option>
+        <option value="£">Pounds (£)</option>
+        <option value="$">Dollars ($)</option>
+        <option value="€">Euros (€)</option>
+        <option value="kr">Kroner (kr)</option>
+      </select>
+    </label>
+    <div class="group" id="s-cash">
+      <label>Blinds <select id="s-blinds"></select></label>
+      <label>Buy-in <select id="s-buyin"></select></label>
+    </div>
+    <div class="group" id="s-sng">
+      <label>Starting stack <select id="s-stack"></select></label>
+      <label>Blinds go up every <select id="s-level"></select></label>
+      <label id="s-stake-row">Buy-in each (winner takes both) <input id="s-stake" type="number" min="0" step="1" inputmode="decimal"></label>
+    </div>
+    <button class="btn primary big" id="s-go">Open the table</button>
+    <p class="muted">The money is only a score kept between you two. Nothing is charged or sent.</p>
+  </div>
+</section>
+
+<section class="screen" id="screen-lobby" hidden>
+  <header class="bar">
+    <button class="icon" id="l-back" aria-label="Back">←</button>
+    <h2>Table</h2>
+  </header>
+  <div class="panel lobby"><div id="l-body"></div></div>
+</section>
+
+<section class="screen" id="screen-table" hidden>
+  <header class="bar">
+    <button class="icon" id="t-menu" aria-label="Table menu">☰</button>
+    <div id="t-info"></div>
+    <div class="grow"></div>
+    <button class="icon" id="t-hands">Hands</button>
+    <button class="icon" id="t-chat">Chat<span id="t-unread"></span></button>
+  </header>
+  <div id="t-banner" hidden>Last hand – the table closes after this one.</div>
+  <div class="stage">
+    <div class="felt">
+      <div class="seat top"></div>
+      <div class="bet top"></div>
+      <div class="middle">
+        <div id="t-pot"></div>
+        <div id="t-board"></div>
+        <div id="t-msg" aria-live="polite"></div>
+      </div>
+      <div class="bet me"></div>
+      <div class="seat me"></div>
+    </div>
+  </div>
+  <footer id="t-actions"></footer>
+  <aside id="t-drawer" hidden></aside>
+</section>
+
+<section class="screen" id="screen-history" hidden>
+  <header class="bar">
+    <button class="icon" id="y-back" aria-label="Back">←</button>
+    <h2>Our games</h2>
+    <div class="grow"></div>
+    <button class="btn small" id="y-export">Back up</button>
+    <label class="btn small" tabindex="0">Restore<input type="file" id="y-import" accept=".json,application/json" hidden></label>
+  </header>
+  <div class="record" id="y-body"></div>
+</section>
+
+<div id="modal" hidden></div>
+<div id="toast" role="status"></div>
+
+<script>
+/* Heads-up No-Limit Hold'em rules. No DOM, no network: runs in the browser and in Node tests.
+   Money is always an integer (pennies for money games, plain chips otherwise). */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.Poker = api;
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const RANKS = '23456789TJQKA';
+  const SUITS = 'shdc';
+
+  const SNG_LEVELS = [
+    [10, 20], [15, 30], [20, 40], [30, 60], [40, 80], [50, 100], [75, 150], [100, 200],
+    [150, 300], [200, 400], [300, 600], [400, 800], [500, 1000], [750, 1500],
+    [1000, 2000], [1500, 3000], [2000, 4000], [3000, 6000], [5000, 10000],
+  ];
+
+  /* ---------- cards ---------- */
+
+  function randInt(n) {
+    const limit = Math.floor(0x100000000 / n) * n; // reject the biased tail
+    const buf = new Uint32Array(1);
+    do { crypto.getRandomValues(buf); } while (buf[0] >= limit);
+    return buf[0] % n;
+  }
+
+  function newDeck() {
+    const deck = [];
+    for (const r of RANKS) for (const s of SUITS) deck.push(r + s);
+    return deck;
+  }
+
+  function shuffle(deck, rnd = randInt) {
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = rnd(i + 1);
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+    return deck;
+  }
+
+  /* ---------- hand evaluation ---------- */
+
+  const rankValue = (card) => RANKS.indexOf(card[0]) + 2;
+
+  function eval5(cards) {
+    const ranks = cards.map(rankValue).sort((a, b) => b - a);
+    const flush = cards.every((c) => c[1] === cards[0][1]);
+    const counts = new Map();
+    for (const r of ranks) counts.set(r, (counts.get(r) || 0) + 1);
+    const groups = [...counts].sort((a, b) => b[1] - a[1] || b[0] - a[0]);
+    let straightHigh = 0;
+    if (groups.length === 5) {
+      if (ranks[0] - ranks[4] === 4) straightHigh = ranks[0];
+      else if (ranks[0] === 14 && ranks[1] === 5) straightHigh = 5; // A-2-3-4-5
+    }
+    const grouped = groups.map((g) => g[0]);
+    const top = groups[0][1];
+    const second = groups[1] ? groups[1][1] : 0;
+    let cat;
+    let tie = grouped;
+    if (flush && straightHigh) { cat = 8; tie = [straightHigh]; }
+    else if (top === 4) cat = 7;
+    else if (top === 3 && second === 2) cat = 6;
+    else if (flush) { cat = 5; tie = ranks; }
+    else if (straightHigh) { cat = 4; tie = [straightHigh]; }
+    else if (top === 3) cat = 3;
+    else if (top === 2 && second === 2) cat = 2;
+    else if (top === 2) cat = 1;
+    else cat = 0;
+    let score = cat;
+    for (let i = 0; i < 5; i++) score = score * 15 + (tie[i] || 0);
+    return score;
+  }
+
+  const NAMES = ['', '', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Jack', 'Queen', 'King', 'Ace'];
+  const plural = (r) => (r === 6 ? 'Sixes' : NAMES[r] + 's');
+
+  function describeScore(score) {
+    const t = [];
+    let s = score;
+    for (let i = 0; i < 5; i++) { t.unshift(s % 15); s = Math.floor(s / 15); }
+    switch (s) {
+      case 8: return t[0] === 14 ? 'Royal flush' : `Straight flush, ${NAMES[t[0]]} high`;
+      case 7: return `Four of a kind, ${plural(t[0])}`;
+      case 6: return `Full house, ${plural(t[0])} full of ${plural(t[1])}`;
+      case 5: return `Flush, ${NAMES[t[0]]} high`;
+      case 4: return `Straight, ${NAMES[t[0]]} high`;
+      case 3: return `Three of a kind, ${plural(t[0])}`;
+      case 2: return `Two pair, ${plural(t[0])} and ${plural(t[1])}`;
+      case 1: return `Pair of ${plural(t[0])}`;
+      default: return `${NAMES[t[0]]} high`;
+    }
+  }
+
+  /* Best five-card hand out of 5, 6 or 7 cards. */
+  function evaluate(cards) {
+    let best = -1;
+    let bestCards = null;
+    const n = cards.length;
+    const pick = [];
+    (function choose(start) {
+      if (pick.length === 5) {
+        const five = pick.map((i) => cards[i]);
+        const score = eval5(five);
+        if (score > best) { best = score; bestCards = five; }
+        return;
+      }
+      for (let i = start; i <= n - (5 - pick.length); i++) {
+        pick.push(i);
+        choose(i + 1);
+        pick.pop();
+      }
+    })(0);
+    return { score: best, cards: bestCards, name: describeScore(best) };
+  }
+
+  /* An online game deals cards face down, as '?<place in the deck>', until both sides agree to
+     turn one over (see reveal). */
+  const hidden = (card) => card[0] === '?';
+
+  /* A label for what you hold right now, including before the flop. */
+  function describeHolding(hole, board) {
+    if (!hole || hole.length < 2) return '';
+    const all = hole.concat(board || []);
+    if (all.some(hidden)) return '';
+    if (all.length >= 5) return evaluate(all).name;
+    const ranks = all.map(rankValue).sort((a, b) => b - a);
+    return ranks[0] === ranks[1] ? `Pair of ${plural(ranks[0])}` : `${NAMES[ranks[0]]} high`;
+  }
+
+  /* ---------- game ---------- */
+
+  function createGame(cfg) {
+    const sng = cfg.type === 'sng';
+    const [sb, bb] = sng ? SNG_LEVELS[0] : [cfg.sb, cfg.bb];
+    return {
+      type: cfg.type,
+      sb,
+      bb,
+      startStack: cfg.startStack,
+      levelMs: sng ? cfg.levelMs : 0,
+      level: 0,
+      clockMs: 0,
+      handNo: 0,
+      button: null,
+      seats: [0, 1].map(() => ({ stack: cfg.startStack, buyIn: cfg.startStack })),
+      hand: null,
+      seq: 0,
+    };
+  }
+
+  const handLive = (g) => !!g.hand && g.hand.street !== 'done';
+
+  function canDeal(g) {
+    return !handLive(g) && g.seats.every((s) => s.stack > 0);
+  }
+
+  function tickClock(g, ms) {
+    if (g.type === 'sng') g.clockMs += ms;
+  }
+
+  /* Blinds only move between hands, one level at a time. */
+  function applyLevel(g) {
+    if (g.type !== 'sng' || !g.levelMs) return;
+    if (g.clockMs >= g.levelMs && g.level < SNG_LEVELS.length - 1) {
+      g.level += 1;
+      g.clockMs = 0;
+      [g.sb, g.bb] = SNG_LEVELS[g.level];
+    }
+  }
+
+  function moveIn(g, seat, amount) {
+    const h = g.hand;
+    g.seats[seat].stack -= amount;
+    h.bet[seat] += amount;
+    h.total[seat] += amount;
+  }
+
+  function startHand(g, opts = {}) {
+    if (!canDeal(g)) throw new Error('Cannot deal now');
+    applyLevel(g);
+    g.handNo += 1;
+    if (g.button === null) g.button = opts.button !== undefined ? opts.button : randInt(2);
+    else g.button = 1 - g.button;
+    const b = g.button;
+    const o = 1 - b;
+    const deck = opts.deck ? opts.deck.slice() : shuffle(newDeck());
+    const holes = [[], []];
+    holes[o].push(deck.pop());
+    holes[b].push(deck.pop());
+    holes[o].push(deck.pop());
+    holes[b].push(deck.pop());
+
+    g.hand = {
+      no: g.handNo,
+      sb: g.sb,
+      bb: g.bb,
+      button: b,
+      deck,
+      holes,
+      board: [],
+      street: 'preflop',
+      bet: [0, 0],
+      total: [0, 0],
+      toAct: b,
+      acted: [false, false],
+      currentBet: 0,
+      minRaise: g.bb,
+      revealed: [false, false],
+      runout: false,
+      folded: null,
+      returned: null,
+      actions: [],
+      result: null,
+    };
+    // Heads-up: the button posts the small blind and acts first before the flop.
+    moveIn(g, b, Math.min(g.sb, g.seats[b].stack));
+    moveIn(g, o, Math.min(g.bb, g.seats[o].stack));
+    g.hand.currentBet = Math.max(g.hand.bet[0], g.hand.bet[1]);
+    g.seq += 1;
+    moveAction(g, o); // as if the big blind just "spoke": button is first
+    return g;
+  }
+
+  function needsAction(g, seat) {
+    const h = g.hand;
+    if (g.seats[seat].stack === 0) return false;
+    if (h.bet[seat] < h.currentBet) return true;
+    return !h.acted[seat] && g.seats[1 - seat].stack > 0;
+  }
+
+  /* After `seat` has spoken, find who is next or close the betting round. */
+  function moveAction(g, seat) {
+    const h = g.hand;
+    if (needsAction(g, 1 - seat)) h.toAct = 1 - seat;
+    else if (needsAction(g, seat)) h.toAct = seat;
+    else endStreet(g);
+  }
+
+  function returnUncalled(g) {
+    const h = g.hand;
+    const over = h.total[0] > h.total[1] ? 0 : 1;
+    const excess = h.total[over] - h.total[1 - over];
+    if (excess <= 0) return;
+    g.seats[over].stack += excess;
+    h.total[over] -= excess;
+    h.bet[over] = Math.max(0, h.bet[over] - excess);
+    h.returned = { seat: over, amount: excess };
+  }
+
+  function dealStreet(g) {
+    const h = g.hand;
+    const count = h.street === 'preflop' ? 3 : 1;
+    for (let i = 0; i < count; i++) h.board.push(h.deck.pop());
+    h.street = h.street === 'preflop' ? 'flop' : h.street === 'flop' ? 'turn' : 'river';
+    h.bet = [0, 0];
+    h.acted = [false, false];
+    h.currentBet = 0;
+    h.minRaise = g.bb;
+  }
+
+  function endStreet(g) {
+    const h = g.hand;
+    returnUncalled(g);
+    h.toAct = null;
+    const allIn = g.seats.some((s) => s.stack === 0);
+    if (h.street === 'river') { showdown(g); return; }
+    if (allIn) {
+      // Nobody can bet again: table the cards and run the board out (see dealNext).
+      h.runout = true;
+      h.revealed = [true, true];
+      h.bet = [0, 0];
+      return;
+    }
+    dealStreet(g);
+    h.toAct = 1 - h.button;
+  }
+
+  /* One step of an all-in run-out. The caller paces these for suspense. */
+  function dealNext(g) {
+    const h = g.hand;
+    if (!h || !h.runout || h.street === 'done') return false;
+    if (h.street === 'river') showdown(g);
+    else dealStreet(g);
+    g.seq += 1;
+    return true;
+  }
+
+  function showdown(g) {
+    const h = g.hand;
+    h.revealed = [true, true];
+    h.runout = false;
+    h.toAct = null;
+    h.bet = [0, 0];
+    // Cards still face down are on their way from the other side: settle() finishes the job.
+    if (h.holes[0].concat(h.holes[1], h.board).some(hidden)) { h.street = 'showdown'; return; }
+    const hands = h.holes.map((hole) => evaluate(hole.concat(h.board)));
+    const winner = hands[0].score > hands[1].score ? 0 : hands[1].score > hands[0].score ? 1 : null;
+    const pot = h.total[0] + h.total[1];
+    if (winner === null) {
+      // Both put in the same amount (uncalled chips already went back), so each takes theirs.
+      g.seats[0].stack += h.total[0];
+      g.seats[1].stack += h.total[1];
+    } else {
+      g.seats[winner].stack += pot;
+    }
+    h.street = 'done';
+    h.result = { type: 'showdown', winner, pot, hands: hands.map((x) => ({ name: x.name, cards: x.cards })) };
+  }
+
+  /* Finishes a showdown that was waiting for cards, once they are all face up. It leaves `seq`
+     alone: online, the two sides see the last card at different moments, and must still agree. */
+  function settle(g) {
+    const h = g.hand;
+    if (!h || h.street !== 'showdown') return false;
+    showdown(g);
+    return h.street === 'done';
+  }
+
+  /* Turns over the card dealt from `place` in the deck, wherever it has got to. */
+  function reveal(g, place, card) {
+    const h = g.hand;
+    if (!h) return false;
+    for (const list of [h.holes[0], h.holes[1], h.board, h.deck]) {
+      const at = list.indexOf('?' + place);
+      if (at >= 0) { list[at] = card; return true; }
+    }
+    return false;
+  }
+
+  function foldHand(g, seat) {
+    const h = g.hand;
+    returnUncalled(g);
+    const winner = 1 - seat;
+    const pot = h.total[0] + h.total[1];
+    g.seats[winner].stack += pot;
+    h.folded = seat;
+    h.street = 'done';
+    h.toAct = null;
+    h.bet = [0, 0];
+    h.result = { type: 'fold', winner, pot, hands: null };
+  }
+
+  /* `seat` gives up the hand, whoever's turn it is: their cards can no longer be turned up. */
+  function forfeit(g, seat) {
+    if (!handLive(g)) return false;
+    g.hand.runout = false;
+    foldHand(g, seat);
+    g.seq += 1;
+    return true;
+  }
+
+  /* What `seat` may do right now, or null if it is not their turn.
+     raise.min / raise.max are "raise to" totals for this street. */
+  function legalActions(g, seat) {
+    const h = g.hand;
+    if (!h || h.street === 'done' || h.toAct !== seat) return null;
+    const stack = g.seats[seat].stack;
+    const toCall = Math.max(0, h.currentBet - h.bet[seat]);
+    const out = {
+      fold: toCall > 0,
+      check: toCall === 0,
+      call: toCall > 0 ? Math.min(toCall, stack) : 0,
+      raise: null,
+    };
+    if (g.seats[1 - seat].stack > 0 && stack > toCall) {
+      const max = h.bet[seat] + stack;
+      out.raise = { min: Math.min(h.currentBet + h.minRaise, max), max };
+    }
+    return out;
+  }
+
+  function applyAction(g, seat, action) {
+    const legal = legalActions(g, seat);
+    if (!legal) throw new Error('Not your turn');
+    const h = g.hand;
+    const entry = { seat, type: action.type, street: h.street, amount: 0, allIn: false };
+
+    if (action.type === 'fold') {
+      if (!legal.fold) throw new Error('Nothing to fold to');
+    } else if (action.type === 'check') {
+      if (!legal.check) throw new Error('Cannot check');
+    } else if (action.type === 'call') {
+      if (!legal.call) throw new Error('Nothing to call');
+      moveIn(g, seat, legal.call);
+      entry.amount = legal.call;
+    } else if (action.type === 'raise') {
+      const to = action.amount;
+      if (!legal.raise || !Number.isInteger(to) || to < legal.raise.min || to > legal.raise.max) {
+        throw new Error('Illegal raise');
+      }
+      const by = to - h.currentBet;
+      entry.type = h.currentBet === 0 ? 'bet' : 'raise';
+      entry.amount = to;
+      if (by >= h.minRaise) h.minRaise = by;
+      h.currentBet = to;
+      h.acted[1 - seat] = false;
+      moveIn(g, seat, to - h.bet[seat]);
+    } else {
+      throw new Error('Unknown action');
+    }
+
+    entry.allIn = g.seats[seat].stack === 0;
+    h.actions.push(entry);
+    h.acted[seat] = true;
+    g.seq += 1;
+    if (action.type === 'fold') foldHand(g, seat);
+    else moveAction(g, seat);
+    return entry;
+  }
+
+  /* Voluntarily table your cards after a hand. */
+  function showCards(g, seat) {
+    const h = g.hand;
+    if (!h || h.street !== 'done' || h.revealed[seat]) return false;
+    h.revealed[seat] = true;
+    g.seq += 1;
+    return true;
+  }
+
+  /* Cash games only: rebuy or top up, never above the table buy-in. */
+  function topUpAmount(g, seat) {
+    if (g.type !== 'cash' || handLive(g)) return 0;
+    return Math.max(0, g.startStack - g.seats[seat].stack);
+  }
+
+  function topUp(g, seat) {
+    const add = topUpAmount(g, seat);
+    if (!add) return 0;
+    g.seats[seat].stack += add;
+    g.seats[seat].buyIn += add;
+    g.seq += 1;
+    return add;
+  }
+
+  function sngWinner(g) {
+    if (g.type !== 'sng' || handLive(g)) return null;
+    if (g.seats[0].stack === 0) return 1;
+    if (g.seats[1].stack === 0) return 0;
+    return null;
+  }
+
+  /* The table as one player is allowed to see it. seat = -1 hides both hands. */
+  function viewFor(g, seat) {
+    const h = g.hand;
+    let hand = null;
+    if (h) {
+      const { deck, holes, ...rest } = h;
+      hand = JSON.parse(JSON.stringify(rest));
+      hand.holes = holes.map((cards, i) => (i === seat || h.revealed[i] ? cards.slice() : null));
+    }
+    const { hand: _omit, seats, ...top } = g;
+    return { ...top, seats: seats.map((s) => ({ ...s })), hand };
+  }
+
+  return {
+    RANKS, SUITS, SNG_LEVELS,
+    randInt, newDeck, shuffle,
+    eval5, evaluate, describeScore, describeHolding,
+    createGame, startHand, canDeal, handLive, legalActions, applyAction, dealNext, hidden, reveal, settle, forfeit,
+    showCards, topUpAmount, topUp, sngWinner, viewFor, tickClock,
+  };
+});
+</script>
+<script>
+/* Dealing that neither side can cheat at, the host included.
+
+   Every card is a point on the P-256 curve that nobody knows the secret number behind. The host
+   multiplies all 52 by a secret of its own and shuffles them; the guest does the same again.
+   A card can only be read once both secrets have been taken off it, so nobody learns a card
+   until the other side hands over its half for that one position.
+
+   Each side proves it shuffled the real deck (cut and choose: a rigged deck slips through once
+   in 2^ROUNDS tries) and that every half it hands over is the honest one (Chaum-Pedersen).
+
+   Locking whole decks uses the browser's own ECDH, which only gives back the x of a point. That
+   is enough: multiplying treats P and -P alike, so in a deck a card is just its x (64 hex
+   characters). Public keys and halves are whole points (128). Everything saves as JSON. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./engine.js'));
+  else root.Cards = factory(root.Poker);
+})(typeof self !== 'undefined' ? self : this, function (Poker) {
+  'use strict';
+
+  const ROUNDS = 20;
+
+  /* ---------- the curve ---------- */
+
+  const P = 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffffn;
+  const N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
+  const B = 0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604bn;
+  const G = [
+    0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296n,
+    0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5n,
+  ];
+  const INFINITY = [0n, 1n, 0n];
+
+  const mod = (a) => { const r = a % P; return r < 0n ? r + P : r; };
+
+  function inverse(a, m) {
+    let [r0, r1, t0, t1] = [m, ((a % m) + m) % m, 0n, 1n];
+    while (r1) {
+      const q = r0 / r1;
+      [r0, r1, t0, t1] = [r1, r0 - q * r1, t1, t0 - q * t1];
+    }
+    if (r0 !== 1n) throw new Error('No inverse');
+    return t0 < 0n ? t0 + m : t0;
+  }
+
+  /* Jacobian coordinates, so only the final answer needs a division. */
+  function double(p) {
+    const [X, Y, Z] = p;
+    if (!Z || !Y) return INFINITY;
+    const delta = Z * Z % P;
+    const gamma = Y * Y % P;
+    const beta = X * gamma % P;
+    const alpha = mod(3n * (X - delta) * (X + delta));
+    const X3 = mod(alpha * alpha - 8n * beta);
+    return [X3, mod(alpha * (4n * beta - X3) - 8n * gamma * gamma), mod((Y + Z) * (Y + Z) - gamma - delta)];
+  }
+
+  function add(p, q) {
+    if (!p[2]) return q;
+    if (!q[2]) return p;
+    const [X1, Y1, Z1] = p;
+    const [X2, Y2, Z2] = q;
+    const ZZ1 = Z1 * Z1 % P;
+    const ZZ2 = Z2 * Z2 % P;
+    const U1 = X1 * ZZ2 % P;
+    const S1 = Y1 * Z2 % P * ZZ2 % P;
+    const H = mod(X2 * ZZ1 - U1);
+    const R = mod(Y2 * Z1 % P * ZZ1 - S1);
+    if (!H) return R ? INFINITY : double(p);
+    const HH = H * H % P;
+    const HHH = H * HH % P;
+    const V = U1 * HH % P;
+    const X3 = mod(R * R - HHH - 2n * V);
+    return [X3, mod(R * (V - X3) - S1 * HHH), Z1 * Z2 % P * H % P];
+  }
+
+  const negate = ([X, Y, Z]) => [X, mod(-Y), Z];
+
+  /* k times a point given as [x, y], four bits at a time. */
+  function times(point, k) {
+    const base = [point[0], point[1], 1n];
+    const table = [INFINITY, base];
+    for (let i = 2; i < 16; i++) table.push(add(table[i - 1], base));
+    let out = INFINITY;
+    for (const digit of k.toString(16)) {
+      out = double(double(double(double(out))));
+      const d = parseInt(digit, 16);
+      if (d) out = add(out, table[d]);
+    }
+    return out;
+  }
+
+  function affine([X, Y, Z]) {
+    const z = inverse(Z, P); // throws for the point at infinity
+    const zz = z * z % P;
+    return [X * zz % P, Y * zz % P * z % P];
+  }
+
+  /* The point with this x (the one with even y), if there is one. */
+  function lift(x) {
+    const square = mod(x * x % P * x - 3n * x + B);
+    let y = 1n;
+    for (let base = square, e = (P + 1n) / 4n; e; e >>= 1n) {
+      if (e & 1n) y = y * base % P;
+      base = base * base % P;
+    }
+    if (x >= P || y * y % P !== square) throw new Error('Not a point');
+    return [x, y & 1n ? P - y : y];
+  }
+
+  /* ---------- text in and out ---------- */
+
+  const hex = (v) => v.toString(16).padStart(64, '0');
+  const encode = ([x, y]) => hex(x) + hex(y);
+  const toHex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  const toBytes = (text) => Uint8Array.from(text.match(/../g), (pair) => parseInt(pair, 16));
+  const base64url = (text) => btoa(String.fromCharCode(...toBytes(text))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const isHex = (text, length) => typeof text === 'string' && text.length === length && /^[0-9a-f]+$/.test(text);
+
+  function decodeX(text) {
+    if (!isHex(text, 64)) throw new Error('Not a card');
+    return BigInt('0x' + text);
+  }
+
+  function decodePoint(text) {
+    if (!isHex(text, 128)) throw new Error('Not a point');
+    const x = BigInt('0x' + text.slice(0, 64));
+    const y = BigInt('0x' + text.slice(64));
+    if (x >= P || y >= P || mod(y * y - x * x * x + 3n * x - B)) throw new Error('Not a point');
+    return [x, y];
+  }
+
+  function scalar(text) {
+    if (typeof text !== 'string' || !/^[0-9a-f]{1,64}$/.test(text)) throw new Error('Not a number');
+    const k = BigInt('0x' + text);
+    if (k <= 0n || k >= N) throw new Error('Not a number');
+    return k;
+  }
+
+  /* ---------- hashing and chance ---------- */
+
+  const primes = [];
+  for (let n = 2; primes.length < 64; n++) if (primes.every((p) => n % p)) primes.push(n);
+
+  /* SHA-256's constants are the first 32 bits after the point of roots of the primes.
+     Worked out in whole numbers, so every make of phone gets the same ones. */
+  function rootBits(n, power) {
+    const target = BigInt(n) << (32n * power);
+    let root = 0n;
+    for (let bit = 1n << 40n; bit; bit >>= 1n) if ((root | bit) ** power <= target) root |= bit;
+    return Number(root & 0xffffffffn);
+  }
+  const K256 = primes.map((p) => rootBits(p, 3n));
+  const H256 = primes.slice(0, 8).map((p) => rootBits(p, 2n));
+
+  function sha256(text) {
+    const bytes = new TextEncoder().encode(text);
+    const words = new Uint32Array(((bytes.length + 8 >> 6) + 1) * 16);
+    bytes.forEach((b, i) => { words[i >> 2] |= b << (24 - (i % 4) * 8); });
+    words[bytes.length >> 2] |= 0x80 << (24 - (bytes.length % 4) * 8);
+    words[words.length - 1] = bytes.length * 8;
+    const rot = (x, n) => (x >>> n) | (x << (32 - n));
+    const w = new Uint32Array(64);
+    const state = Uint32Array.from(H256);
+    for (let at = 0; at < words.length; at += 16) {
+      for (let i = 0; i < 64; i++) {
+        w[i] = i < 16 ? words[at + i]
+          : (rot(w[i - 2], 17) ^ rot(w[i - 2], 19) ^ (w[i - 2] >>> 10)) + w[i - 7]
+            + (rot(w[i - 15], 7) ^ rot(w[i - 15], 18) ^ (w[i - 15] >>> 3)) + w[i - 16];
+      }
+      let [a, b, c, d, e, f, g, h] = state;
+      for (let i = 0; i < 64; i++) {
+        const t1 = (h + (rot(e, 6) ^ rot(e, 11) ^ rot(e, 25)) + ((e & f) ^ (~e & g)) + K256[i] + w[i]) | 0;
+        const t2 = ((rot(a, 2) ^ rot(a, 13) ^ rot(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+        h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      [a, b, c, d, e, f, g, h].forEach((v, i) => { state[i] += v; });
+    }
+    return Array.from(state, (v) => v.toString(16).padStart(8, '0')).join('');
+  }
+
+  function randomScalar() {
+    const bytes = crypto.getRandomValues(new Uint8Array(40)); // spare bytes, so no bias worth having
+    return (BigInt('0x' + toHex(bytes)) % (N - 1n)) + 1n;
+  }
+
+  function randomInt(n) {
+    const buf = new Uint32Array(1);
+    const limit = 0x100000000 - (0x100000000 % n);
+    do crypto.getRandomValues(buf); while (buf[0] >= limit);
+    return buf[0] % n;
+  }
+
+  function permutation(n) {
+    const p = [...Array(n).keys()];
+    for (let i = n - 1; i > 0; i--) {
+      const j = randomInt(i + 1);
+      [p[i], p[j]] = [p[j], p[i]];
+    }
+    return p;
+  }
+
+  const bits = () => Array.from({ length: ROUNDS }, () => randomInt(2)).join('');
+
+  /* ---------- the deck ---------- */
+
+  let known = null;
+  function deckTable() {
+    if (known) return known;
+    const names = Poker.newDeck();
+    const cards = names.map((name) => {
+      // Hash until it lands on the curve: nobody can know the number behind a point found this way.
+      for (let i = 0; ; i++) {
+        const x = BigInt('0x' + sha256(`heads-up-holdem card ${name} ${i}`)) % P;
+        try { lift(x); return hex(x); } catch (e) { /* not on the curve: try the next */ }
+      }
+    });
+    known = { cards, names: new Map(cards.map((x, i) => [x, names[i]])) };
+    return known;
+  }
+
+  const unshuffled = () => deckTable().cards.slice();
+
+  /* ---------- locking a deck ---------- */
+
+  const ECDH = { name: 'ECDH', namedCurve: 'P-256' };
+  const imported = new Map(); // card x -> the browser's key object for it
+
+  function publicKey(x) {
+    let key = imported.get(x);
+    if (!key) {
+      if (imported.size > 600) imported.clear();
+      key = crypto.subtle.importKey('raw', toBytes('04' + encode(lift(decodeX(x)))), ECDH, false, []);
+      imported.set(x, key);
+    }
+    return key;
+  }
+
+  /* The x of k times each card in the list. */
+  async function lockAll(cards, k) {
+    const [x, y] = affine(times(G, k));
+    const jwk = { kty: 'EC', crv: 'P-256', d: base64url(hex(k)), x: base64url(hex(x)), y: base64url(hex(y)) };
+    const secret = await crypto.subtle.importKey('jwk', jwk, ECDH, false, ['deriveBits']);
+    return Promise.all(cards.map(async (card) => {
+      const shared = await crypto.subtle.deriveBits({ name: 'ECDH', public: await publicKey(card) }, secret, 256);
+      return toHex(new Uint8Array(shared));
+    }));
+  }
+
+  /* A deck in a new order, with its first entry (the public key, or its shadow) left in place. */
+  const rearranged = (locked, order) => [locked[0], ...order.map((i) => locked[i + 1])];
+  const digest = (deck) => sha256(deck.join(''));
+  const isOrder = (p, n) => Array.isArray(p) && p.length === n && new Set(p).size === n
+    && p.every((i) => Number.isInteger(i) && i >= 0 && i < n);
+
+  /* Lock every card with one new secret and mix them up, ready to prove it afterwards. */
+  async function shuffle(deck) {
+    const input = [hex(G[0]), ...deck];
+    const secret = randomScalar();
+    const perm = permutation(deck.length);
+    const locked = await lockAll(input, secret);
+    const shadows = Array.from({ length: ROUNDS }, () => ({ c: hex(randomScalar()), p: permutation(deck.length) }));
+    const commits = await Promise.all(shadows.map(async ({ c, p }) => digest(rearranged(await lockAll(input, scalar(c)), p))));
+    return {
+      secret: hex(secret), perm, shadows, commits,
+      pk: encode(affine(times(G, secret))),
+      deck: perm.map((from) => locked[from + 1]),
+    };
+  }
+
+  /* For each round the other side picks which half to see: how the shadow deck came from the
+     deck we were given (0), or how it comes from the deck we sent back (1). Never both, or the
+     secret would be out, so call this once per shuffle. */
+  function respond(mine, challenge) {
+    if (typeof challenge !== 'string' || challenge.length !== ROUNDS || !/^[01]+$/.test(challenge)) throw new Error('Bad challenge');
+    const undo = inverse(scalar(mine.secret), N);
+    const where = [];
+    mine.perm.forEach((from, to) => { where[from] = to; });
+    return mine.shadows.map(({ c, p }, round) => (challenge[round] === '0'
+      ? { s: c, p }
+      : { s: hex(scalar(c) * undo % N), p: p.map((from) => where[from]) }));
+  }
+
+  async function verify(input, shuffled, challenge, responses) {
+    try {
+      const size = input.length;
+      const { pk, deck, commits } = shuffled;
+      if (!Array.isArray(deck) || deck.length !== size || new Set(deck).size !== size || !deck.every((x) => isHex(x, 64))) return false;
+      if (commits.length !== ROUNDS || responses.length !== ROUNDS || challenge.length !== ROUNDS) return false;
+      const given = [hex(G[0]), ...input];
+      const sent = [hex(decodePoint(pk)[0]), ...deck];
+      const rounds = await Promise.all(responses.map(async ({ s, p }, round) => {
+        if (!isOrder(p, size)) return false;
+        const locked = await lockAll(challenge[round] === '0' ? given : sent, scalar(s));
+        return digest(rearranged(locked, p)) === commits[round];
+      }));
+      return rounds.every(Boolean);
+    } catch (e) { return false; }
+  }
+
+  /* ---------- handing over one card ---------- */
+
+  const proofNumber = (...points) => BigInt('0x' + sha256('share ' + points.map(encode).join(''))) % N;
+
+  /* My half of the unlocking for one locked card: take my secret off it, and prove that the
+     secret used is the one behind my public key. */
+  function share(locked, secret) {
+    const card = lift(decodeX(locked));
+    const k = scalar(secret);
+    const half = affine(times(card, inverse(k, N)));
+    const r = randomScalar();
+    const c = proofNumber(affine(times(G, k)), half, card, affine(times(G, r)), affine(times(half, r)));
+    return [encode(half), hex(c), hex((r + c * k) % N)];
+  }
+
+  function checkShare(locked, pk, offered) {
+    try {
+      const [half, c, s] = [decodePoint(offered[0]), scalar(offered[1]), scalar(offered[2])];
+      const card = lift(decodeX(locked));
+      const key = decodePoint(pk);
+      const a = affine(add(times(G, s), negate(times(key, c))));
+      const b = affine(add(times(half, s), negate(times(card, c))));
+      return proofNumber(key, half, card, a, b) === c;
+    } catch (e) { return false; }
+  }
+
+  /* Take my own lock off the other side's half. Null if what is left is not a card. */
+  function open(offered, secret) {
+    const [x] = affine(times(decodePoint(offered[0]), inverse(scalar(secret), N)));
+    return deckTable().names.get(hex(x)) || null;
+  }
+
+  return { ROUNDS, unshuffled, shuffle, respond, verify, share, checkShare, open, bits, sha256 };
+});
+</script>
+<script>
+/* Layered cartoon faces drawn as SVG. A look is a set of named choices, so anything that
+   arrives from the other player is checked against these lists before it is drawn. */
+(function (root) {
+  'use strict';
+
+  const SKIN = {
+    s1: ['#ffe3cf', '#eec0a3'], s2: ['#f8d0ae', '#e2a983'], s3: ['#ecbb90', '#d2976b'],
+    s4: ['#d69c6c', '#b87d50'], s5: ['#b77c4e', '#995f37'], s6: ['#94603a', '#76482a'],
+    s7: ['#6f4429', '#58331d'], s8: ['#4e2f1e', '#3b2214'],
+  };
+  const HAIR = {
+    black: '#1f1b1b', darkbrown: '#3d281d', brown: '#6e462c', lightbrown: '#9d6e45', blonde: '#e3c06c',
+    ginger: '#c2561f', grey: '#9a9a9a', white: '#e9e9e9', blue: '#3276d4', pink: '#e26a9f',
+  };
+  const IRIS = { brown: '#5b3319', hazel: '#8d6b27', green: '#3f7d46', blue: '#2f6cab', grey: '#687682' };
+  const CLOTH = {
+    black: '#24262d', white: '#e8e9ee', grey: '#7a808b', red: '#bf3a2d', orange: '#df7a22', yellow: '#e3b423',
+    green: '#2e8655', teal: '#15898a', blue: '#2f6dd2', navy: '#22335e', purple: '#7648b4', pink: '#d55e98',
+  };
+  const BACK = {
+    teal: ['#1f7174', '#2b8a8d'], blue: ['#2b4c86', '#3a62a6'], purple: ['#52397c', '#6a4d9b'],
+    red: ['#7e2f36', '#9c424a'], orange: ['#9a5524', '#b96d35'], green: ['#2f6441', '#3d7e54'],
+    slate: ['#3b424f', '#4d5666'], gold: ['#8a6d22', '#a9882f'],
+  };
+
+  const OPTIONS = {
+    face: ['oval', 'round', 'square', 'long', 'heart'],
+    skin: Object.keys(SKIN),
+    hair: ['bald', 'buzz', 'short', 'side', 'quiff', 'spiky', 'curly', 'afro', 'mohawk', 'receding', 'long', 'bob', 'pony', 'bun'],
+    hairColor: Object.keys(HAIR),
+    eyes: ['round', 'big', 'narrow', 'sleepy'],
+    eyeColor: Object.keys(IRIS),
+    brows: ['soft', 'thick', 'thin', 'raised', 'mono'],
+    glasses: ['none', 'round', 'square', 'shades', 'aviators'],
+    nose: ['small', 'medium', 'big', 'pointed'],
+    mouth: ['smile', 'neutral', 'smirk', 'grin'],
+    facial: ['none', 'stubble', 'moustache', 'handlebar', 'goatee', 'beard', 'bigbeard'],
+    hat: ['none', 'cap', 'backcap', 'beanie', 'visor', 'cowboy', 'fedora', 'headphones', 'crown'],
+    hatColor: Object.keys(CLOTH),
+    top: ['tee', 'hoodie', 'shirt', 'suit', 'jersey'],
+    topColor: Object.keys(CLOTH),
+    extra: ['none', 'freckles', 'blush', 'earrings', 'scar'],
+    bg: Object.keys(BACK),
+  };
+
+  const DEFAULT = {
+    face: 'oval', skin: 's2', hair: 'short', hairColor: 'brown', eyes: 'round', eyeColor: 'brown', brows: 'soft',
+    glasses: 'none', nose: 'medium', mouth: 'smile', facial: 'none', hat: 'none', hatColor: 'red',
+    top: 'tee', topColor: 'blue', extra: 'none', bg: 'teal',
+  };
+
+  const SWATCHES = {
+    skin: Object.fromEntries(Object.entries(SKIN).map(([k, v]) => [k, v[0]])),
+    hairColor: HAIR, eyeColor: IRIS, hatColor: CLOTH, topColor: CLOTH,
+    bg: Object.fromEntries(Object.entries(BACK).map(([k, v]) => [k, v[1]])),
+  };
+
+  const HEADS = {
+    oval: { w: 21, top: 22, chin: 74, a1: 1, b1: 0.76, a2: 0.62, b2: 1 },
+    round: { w: 23.5, top: 24, chin: 73, a1: 1.03, b1: 0.84, a2: 0.7, b2: 1 },
+    square: { w: 22.5, top: 23, chin: 73, a1: 1, b1: 0.97, a2: 0.8, b2: 1 },
+    long: { w: 19.5, top: 20, chin: 77, a1: 1, b1: 0.76, a2: 0.62, b2: 1 },
+    heart: { w: 22.5, top: 22.5, chin: 74, a1: 0.96, b1: 0.72, a2: 0.34, b2: 0.97 },
+  };
+
+  const clean = (look) => {
+    const out = {};
+    for (const key of Object.keys(OPTIONS)) {
+      out[key] = look && OPTIONS[key].includes(look[key]) ? look[key] : DEFAULT[key];
+    }
+    return out;
+  };
+
+  function random() {
+    const pick = (list) => list[Math.floor(Math.random() * list.length)];
+    const look = {};
+    for (const key of Object.keys(OPTIONS)) look[key] = pick(OPTIONS[key]);
+    for (const key of ['glasses', 'facial', 'hat', 'extra']) if (Math.random() < 0.55) look[key] = 'none';
+    if (look.hairColor === 'blue' || look.hairColor === 'pink') look.hairColor = pick(OPTIONS.hairColor);
+    return look;
+  }
+
+  function shade(hex, k) {
+    const n = parseInt(hex.slice(1), 16);
+    const c = (v) => Math.max(0, Math.min(255, Math.round(v * k))).toString(16).padStart(2, '0');
+    return '#' + c(n >> 16) + c((n >> 8) & 255) + c(n & 255);
+  }
+
+  const path = (d, fill, extra = '') => `<path d="${d}" fill="${fill}" ${extra}/>`;
+  const line = (d, stroke, width, extra = '') =>
+    `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" ${extra}/>`;
+  const circle = (cx, cy, r, fill, extra = '') => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" ${extra}/>`;
+
+  function headPath(face) {
+    const s = HEADS[face];
+    const h = s.chin - s.top;
+    const x = (k) => (50 + s.w * k).toFixed(1);
+    const y = (k) => (s.top + h * k).toFixed(1);
+    return `M50 ${s.top}C${x(0.62)} ${s.top} ${x(1)} ${y(0.18)} ${x(1)} ${y(0.46)}`
+      + `C${x(s.a1)} ${y(s.b1)} ${x(s.a2)} ${y(s.b2)} 50 ${s.chin}`
+      + `C${x(-s.a2)} ${y(s.b2)} ${x(-s.a1)} ${y(s.b1)} ${x(-1)} ${y(0.46)}`
+      + `C${x(-1)} ${y(0.18)} ${x(-0.62)} ${s.top} 50 ${s.top}Z`;
+  }
+
+  /* ---------- hair ---------- */
+
+  function hairBack(style, c, L, R, T, covered) {
+    switch (style) {
+      case 'long':
+        return path(`M${L - 6} ${T + 18}C${L - 8} ${T - 9} ${R + 8} ${T - 9} ${R + 6} ${T + 18}L${R + 9} 82C${R + 2} 89 ${R - 7} 87 ${R - 7} 79L${L + 7} 79C${L + 7} 87 ${L - 2} 89 ${L - 9} 82Z`, shade(c, 0.82));
+      case 'bob':
+        return path(`M${L - 6} ${T + 20}C${L - 8} ${T - 9} ${R + 8} ${T - 9} ${R + 6} ${T + 20}L${R + 7} 65C${R + 3} 71 ${R - 6} 70 ${R - 8} 63L${L + 8} 63C${L + 6} 70 ${L - 3} 71 ${L - 7} 65Z`, shade(c, 0.85));
+      case 'afro':
+        return circle(50, T + 15, R - 50 + (covered ? 9 : 13), shade(c, 0.88));
+      case 'pony':
+        return path(`M${R - 6} ${T + 4}C${R + 16} ${T - 1} ${R + 18} ${T + 28} ${R + 10} ${T + 45}C${R + 6} ${T + 36} ${R + 9} ${T + 22} ${R - 1} ${T + 19}Z`, shade(c, 0.85));
+      case 'bun':
+        return covered ? '' : circle(50, T - 6, 9.5, c) + line(`M44 ${T - 8}C48 ${T - 13} 55 ${T - 12} 57 ${T - 7}`, shade(c, 0.7), 1.2);
+      default:
+        return '';
+    }
+  }
+
+  function hairFront(style, c, L, R, T, covered) {
+    const sideburns = path(`M${L - 0.5} ${T + 12}L${L + 5} ${T + 12}L${L + 3} ${T + 24}L${L} ${T + 23}Z M${R + 0.5} ${T + 12}L${R - 5} ${T + 12}L${R - 3} ${T + 24}L${R} ${T + 23}Z`, c);
+    if (covered) {
+      if (style === 'bald' || style === 'bob' || style === 'afro' || style === 'mohawk') return '';
+      if (style === 'long') return path(`M${L} ${T + 10}L${L + 6} ${T + 11}C${L + 2} ${T + 20} ${L + 2} ${T + 27} ${L - 2} ${T + 32}Z M${R} ${T + 10}L${R - 6} ${T + 11}C${R - 2} ${T + 20} ${R - 2} ${T + 27} ${R + 2} ${T + 32}Z`, c);
+      if (style === 'curly') {
+        return [[L + 1, T + 16], [L + 1, T + 22], [R - 1, T + 16], [R - 1, T + 22]].map(([x, y]) => circle(x, y, 4, c)).join('');
+      }
+      return sideburns;
+    }
+    const slicked = path(`M${L - 0.5} ${T + 21}C${L - 3} ${T - 4} ${R + 3} ${T - 4} ${R + 0.5} ${T + 21}C${R - 3} ${T + 9} ${R - 10} ${T + 6} 50 ${T + 7}C${L + 10} ${T + 6} ${L + 3} ${T + 9} ${L - 0.5} ${T + 21}Z`, c);
+    switch (style) {
+      case 'buzz':
+        return path(`M${L + 0.3} ${T + 19}C${L - 1} ${T - 4} ${R + 1} ${T - 4} ${R - 0.3} ${T + 19}C${R - 3} ${T + 8} ${R - 9} ${T + 7} 50 ${T + 7}C${L + 9} ${T + 7} ${L + 3} ${T + 8} ${L + 0.3} ${T + 19}Z`, c, 'opacity=".7"');
+      case 'short':
+        return path(`M${L - 1} ${T + 21}C${L - 3} ${T - 1} ${L + 9} ${T - 6} 50 ${T - 5}C${R - 7} ${T - 5} ${R + 3} ${T} ${R + 1} ${T + 21}L${R - 2} ${T + 20}C${R - 2.5} ${T + 13} ${R - 5} ${T + 10} ${R - 8} ${T + 9}C56 ${T + 12} 42 ${T + 12} ${L + 8} ${T + 9}C${L + 4} ${T + 11} ${L + 2} ${T + 15} ${L + 2} ${T + 20}Z`, c);
+      case 'side':
+        return path(`M${L - 1} ${T + 22}C${L - 4} ${T - 3} ${L + 12} ${T - 7} 52 ${T - 6}C${R} ${T - 6} ${R + 4} ${T + 4} ${R + 1} ${T + 21}L${R - 2} ${T + 20}C${R - 2} ${T + 13} ${R - 4} ${T + 9} ${R - 7} ${T + 7}C${R - 16} ${T + 17} ${L + 10} ${T + 12} ${L + 5} ${T + 14}L${L + 2} ${T + 22}Z`, c)
+          + line(`M${R - 9} ${T - 3}C${R - 8} ${T + 1} ${R - 7} ${T + 4} ${R - 7} ${T + 7}`, shade(c, 0.6), 1);
+      case 'quiff':
+        return path(`M${L - 0.5} ${T + 21}C${L - 3} ${T + 2} ${L + 3} ${T - 4} ${L + 9} ${T - 4}C${L + 7} ${T - 13} 58 ${T - 18} ${R - 5} ${T - 6}C${R + 2} ${T - 2} ${R + 3} ${T + 8} ${R + 0.5} ${T + 21}L${R - 2.5} ${T + 19}C${R - 3} ${T + 10} ${R - 7} ${T + 7} ${R - 10} ${T + 6}C52 ${T + 10} 44 ${T + 9} ${L + 8} ${T + 8}C${L + 4} ${T + 10} ${L + 2} ${T + 14} ${L + 2} ${T + 21}Z`, c)
+          + line(`M${L + 12} ${T - 1}C${L + 14} ${T - 9} 56 ${T - 11} ${R - 8} ${T - 4}`, shade(c, 0.65), 1.2);
+      case 'spiky':
+        return path(`M${L - 1} ${T + 21}L${L - 2} ${T + 6}L${L + 4} ${T + 4}L${L + 2} ${T - 5}L${L + 11} ${T - 1}L${L + 13} ${T - 11}L48 ${T - 3}L53 ${T - 13}L58 ${T - 2}L${R - 7} ${T - 10}L${R - 6} ${T + 1}L${R + 2} ${T - 2}L${R - 1} ${T + 9}L${R + 1} ${T + 21}L${R - 2} ${T + 19}C${R - 4} ${T + 9} ${R - 10} ${T + 8} 50 ${T + 8}C${L + 10} ${T + 8} ${L + 3} ${T + 10} ${L + 2} ${T + 21}Z`, c);
+      case 'curly': {
+        let out = slicked;
+        for (let i = 0; i <= 10; i++) {
+          const a = Math.PI * (1 + i / 10);
+          out += circle((50 + (R - 50 + 0.5) * Math.cos(a)).toFixed(1), (T + 15 + 17 * Math.sin(a)).toFixed(1), 6.2, i % 2 ? shade(c, 1.12) : c);
+        }
+        return out + circle(43, T + 4, 5, c) + circle(52, T + 3, 5.5, shade(c, 1.1)) + circle(60, T + 5, 4.5, c);
+      }
+      case 'afro':
+        return slicked + [-15, -7.5, 0, 7.5, 15].map((dx) => circle(50 + dx, T + 3 + Math.abs(dx) / 5, 6, shade(c, 0.92))).join('');
+      case 'mohawk':
+        return path(`M${L + 0.3} ${T + 19}C${L - 1} ${T - 4} ${R + 1} ${T - 4} ${R - 0.3} ${T + 19}C${R - 3} ${T + 8} ${L + 3} ${T + 8} ${L + 0.3} ${T + 19}Z`, c, 'opacity=".28"')
+          + path(`M45 ${T + 9}C41 ${T - 6} 43 ${T - 14} 47 ${T - 11}L50 ${T - 17}L53 ${T - 11}C57 ${T - 14} 59 ${T - 6} 55 ${T + 9}Z`, c);
+      case 'receding':
+        return path(`M${L - 1} ${T + 25}C${L - 3} ${T + 8} ${L + 3} ${T + 2} ${L + 10} ${T + 2}C${L + 5} ${T + 8} ${L + 3} ${T + 14} ${L + 3} ${T + 25}Z M${R + 1} ${T + 25}C${R + 3} ${T + 8} ${R - 3} ${T + 2} ${R - 10} ${T + 2}C${R - 5} ${T + 8} ${R - 3} ${T + 14} ${R - 3} ${T + 25}Z`, c)
+          + line(`M43 ${T + 3}C47 ${T - 1} 54 ${T - 1} 58 ${T + 2} M46 ${T + 6}C50 ${T + 3} 53 ${T + 3} 56 ${T + 5}`, c, 1);
+      case 'long':
+        return path(`M50 ${T - 4}C${L + 4} ${T - 6} ${L - 4} ${T + 8} ${L - 3} ${T + 32}C${L + 2} ${T + 24} ${L + 3} ${T + 15} ${L + 9} ${T + 11}C42 ${T + 8} 48 ${T + 5} 50 ${T + 1}C52 ${T + 5} 58 ${T + 8} ${R - 9} ${T + 11}C${R - 3} ${T + 15} ${R - 2} ${T + 24} ${R + 3} ${T + 32}C${R + 4} ${T + 8} ${R - 4} ${T - 6} 50 ${T - 4}Z`, c);
+      case 'bob':
+        return path(`M${L - 3} ${T + 25}C${L - 4} ${T - 8} ${R + 4} ${T - 8} ${R + 3} ${T + 25}C${R - 2} ${T + 12} ${R - 6} ${T + 12} ${R - 9} ${T + 12}C56 ${T + 8} 40 ${T + 15} ${L + 6} ${T + 12}C${L + 2} ${T + 14} ${L} ${T + 18} ${L - 3} ${T + 25}Z`, c);
+      case 'pony':
+      case 'bun':
+        return slicked;
+      default:
+        return '';
+    }
+  }
+
+  /* ---------- face ---------- */
+
+  function facialUnder(style, c, L, R, B) {
+    if (style === 'stubble') {
+      return path(`M${L + 1.5} 54C${L + 3} ${B - 5} 40 ${B - 0.5} 50 ${B - 0.5}C60 ${B - 0.5} ${R - 3} ${B - 5} ${R - 1.5} 54C${R - 7} 62 60 57 50 58C40 57 ${L + 7} 62 ${L + 1.5} 54Z`, c, 'opacity=".3"');
+    }
+    if (style === 'beard' || style === 'bigbeard') {
+      const low = style === 'bigbeard' ? B + 15 : B + 3;
+      return path(`M${L + 0.3} 49C${L - 1} ${B - 4} 36 ${low} 50 ${low}C64 ${low} ${R + 1} ${B - 4} ${R - 0.3} 49C${R - 4} 57 ${R - 7} 59 59 58.5C55 57 45 57 41 58.5C${L + 7} 59 ${L + 4} 57 ${L + 0.3} 49Z`, c);
+    }
+    if (style === 'goatee') return path(`M42.5 67C43 ${B + 4} 57 ${B + 4} 57.5 67C53 69.5 47 69.5 42.5 67Z`, c);
+    return '';
+  }
+
+  function facialOver(style, c) {
+    const tache = 'M50 59.4C46 56.4 40.5 57.5 39 61.8C43 60.6 47 62 50 60.9C53 62 57 60.6 61 61.8C59.5 57.5 54 56.4 50 59.4Z';
+    if (style === 'moustache' || style === 'goatee' || style === 'beard' || style === 'bigbeard') return path(tache, c);
+    if (style === 'handlebar') return path(tache, c) + line('M40 61C36 62.5 33.5 59.5 35 57 M60 61C64 62.5 66.5 59.5 65 57', c, 2);
+    return '';
+  }
+
+  function eyes(shape, iris, skin, mood) {
+    const size = { round: [4.3, 3, 2.2], big: [5.1, 4, 2.9], narrow: [4.6, 1.8, 1.6], sleepy: [4.4, 3, 2.2] }[shape];
+    const [rx, ry, r] = size;
+    return [41, 59].map((x) => {
+      let out = `<ellipse cx="${x}" cy="47" rx="${rx}" ry="${ry}" fill="#fdfdfd"/>`
+        + circle(x, 47, Math.min(r, ry), iris) + circle(x, 47, Math.min(r, ry) * 0.48, '#0d0d0f') + circle(x + 0.8, 46.2, 0.6, '#fff');
+      if (shape === 'sleepy' && mood !== 'shock') out += path(`M${x - rx - 0.4} 47C${x - rx} 42.6 ${x + rx} 42.6 ${x + rx + 0.4} 47Z`, skin[0]) + line(`M${x - rx} 46.8L${x + rx} 46.8`, skin[1], 1);
+      return out + line(`M${x - rx} 46.6C${x - rx + 2} ${47 - ry - 0.8} ${x + rx - 2} ${47 - ry - 0.8} ${x + rx} 46.6`, '#2a1c15', 0.8);
+    }).join('');
+  }
+
+  function brows(style, c, mood) {
+    if (mood === 'sad') return line('M36 42L46 39 M64 42L54 39', c, 2);
+    const up = mood === 'happy' || mood === 'shock' ? -1.6 : 0;
+    const y = (v) => v + up;
+    if (style === 'mono') return line(`M35.5 ${y(41.5)}C40 ${y(38.5)} 46 ${y(39.5)} 50 ${y(40.5)}C54 ${y(39.5)} 60 ${y(38.5)} 64.5 ${y(41.5)}`, c, 2.4);
+    if (style === 'raised') return line(`M36 ${y(41.5)}C39 ${y(40)} 43 ${y(40)} 46 ${y(41)} M54 ${y(38)}C57 ${y(35.5)} 62 ${y(36)} 64.5 ${y(39)}`, c, 2);
+    const width = style === 'thick' ? 3.4 : style === 'thin' ? 1 : 1.9;
+    return line(`M36 ${y(41.5)}C39 ${y(38.8)} 43 ${y(39)} 46 ${y(40.8)} M64 ${y(41.5)}C61 ${y(38.8)} 57 ${y(39)} 54 ${y(40.8)}`, c, width);
+  }
+
+  function nose(style, c) {
+    switch (style) {
+      case 'small': return line('M47.5 54.5C49 56.6 51 56.6 52.5 54.5', c, 1.4);
+      case 'big': return line('M49 46C49 52 43.5 55.5 45.5 58C47.5 60.5 53 60 55.5 57', c, 1.7);
+      case 'pointed': return line('M50 46.5L46.2 56L52.5 57.2', c, 1.4);
+      default: return line('M49 48C48.6 52 46 54.5 47.6 56.2C49.5 57.8 52 57 53.2 55.8', c, 1.5);
+    }
+  }
+
+  function mouth(style, mood, bearded) {
+    const lip = bearded ? '#e39a8f' : '#8c3c36'; // stay visible against a full beard
+    if (mood === 'happy' || (!mood && style === 'grin')) {
+      return path('M41.5 62C44 72.5 56 72.5 58.5 62C53 63.5 47 63.5 41.5 62Z', '#5a1f22')
+        + path('M43 62.4C47.5 63.6 52.5 63.6 57 62.4L56 65C52 66.2 48 66.2 44 65Z', '#fff');
+    }
+    if (mood === 'sad') return line('M43.5 67C46.5 62.5 53.5 62.5 56.5 67', lip, 2);
+    if (mood === 'shock') return `<ellipse cx="50" cy="65" rx="3.8" ry="4.6" fill="#5a1f22"/>`;
+    if (style === 'neutral') return line('M44 64.5L56 64.5', lip, 2);
+    if (style === 'smirk') return line('M43.5 65.5C48 66.5 54 65.5 58 61.5', lip, 2);
+    return line('M42.5 62.5C46 68.5 54 68.5 57.5 62.5', lip, 2);
+  }
+
+  function glasses(style, L, R) {
+    const arms = (c) => line(`M33.5 46L${L} 45 M66.5 46L${R} 45`, c, 1.1);
+    switch (style) {
+      case 'round':
+        return circle(41, 47, 7.3, 'rgba(210,235,255,.16)', 'stroke="#2c2a2a" stroke-width="1.3"') + circle(59, 47, 7.3, 'rgba(210,235,255,.16)', 'stroke="#2c2a2a" stroke-width="1.3"')
+          + line('M48.3 45.5C49.4 44.4 50.6 44.4 51.7 45.5', '#2c2a2a', 1.3) + arms('#2c2a2a');
+      case 'square':
+        return [33, 52].map((x) => `<rect x="${x}" y="41.5" width="15" height="11" rx="2" fill="rgba(210,235,255,.16)" stroke="#1d1d22" stroke-width="1.6"/>`).join('')
+          + line('M48 45L52 45', '#1d1d22', 1.6) + arms('#1d1d22');
+      case 'shades':
+        return path('M32.5 42.5H48V47C48 51.5 45 54 40.5 54S32.5 51.5 32.5 47Z M52 42.5H67.5V47C67.5 51.5 64 54 59.5 54S52 51.5 52 47Z', '#111318')
+          + line('M47 43.5L53 43.5', '#111318', 2) + line('M35.5 45L39 44.5 M55 45L58.5 44.5', '#ffffff', 1.2, 'opacity=".55"') + arms('#111318');
+      case 'aviators':
+        return path('M32.5 43.5C37 41.5 45 41.5 48.5 43.5C48.5 51 45 55 40.5 55S32.5 50 32.5 43.5Z M51.5 43.5C55 41.5 63 41.5 67.5 43.5C67.5 50 64 55 59.5 55S51.5 51 51.5 43.5Z', 'rgba(60,48,20,.78)', 'stroke="#d7b354" stroke-width="1.1"')
+          + line('M48 43.5C49.3 42.5 50.7 42.5 52 43.5', '#d7b354', 1.1) + arms('#d7b354');
+      default:
+        return '';
+    }
+  }
+
+  /* ---------- clothes and hats ---------- */
+
+  function clothes(kind, c, skin) {
+    const dark = shade(c, 0.72);
+    const body = path('M11 101C13 84 27 78 41 76L59 76C73 78 87 84 89 101Z', c);
+    switch (kind) {
+      case 'hoodie':
+        return body + path('M35 76C37 87 63 87 65 76C60 80.5 40 80.5 35 76Z', dark) + line('M45 84.5L44 95 M55 84.5L56 95', '#e8e8ea', 1.3);
+      case 'shirt':
+        return body + path('M42 75L50 86L58 75Z', skin[1]) + path('M40 75L50 86L43 90L36 78Z M60 75L50 86L57 90L64 78Z', shade(c, 1.18)) + line('M50 86L50 101', dark, 1) + circle(50, 92, 1, dark) + circle(50, 97, 1, dark);
+      case 'suit':
+        return body + path('M40 76L50 100L60 76Z', '#f1f1f4') + path('M47.6 80L52.4 80L54 93L50 98L46 93Z', c === CLOTH.red ? '#22335e' : '#a3252f') + path('M40 76L50 100L36 89L40 86L34 80Z M60 76L50 100L64 89L60 86L66 80Z', dark);
+      case 'jersey':
+        return body + line('M18 92C21 85 28 81 36 79 M82 92C79 85 72 81 64 79', '#ffffff', 2.4) + path('M41 76L50 84L59 76L55.5 76L50 80L44.5 76Z', '#ffffff');
+      default:
+        return body + path('M41 76C43 84 57 84 59 76C55 79 45 79 41 76Z', dark);
+    }
+  }
+
+  const COVERING = ['cap', 'backcap', 'beanie', 'cowboy', 'fedora'];
+
+  function hat(style, c, L, R, T, opening) {
+    const dark = shade(c, 0.7);
+    const dome = `M${L - 1.5} ${T + 15}C${L - 2} ${T - 11} ${R + 2} ${T - 11} ${R + 1.5} ${T + 15}`;
+    switch (style) {
+      case 'cap':
+        return path(dome + 'Z', c) + path(`M${L - 2} ${T + 13.5}C${L + 8} ${T + 6} ${R - 8} ${T + 6} ${R + 2} ${T + 13.5}C${R + 4} ${T + 18} ${R} ${T + 19.5} ${R - 4} ${T + 18}C${R - 12} ${T + 13.5} ${L + 12} ${T + 13.5} ${L + 4} ${T + 18}C${L} ${T + 19.5} ${L - 4} ${T + 18} ${L - 2} ${T + 13.5}Z`, dark) + circle(50, T - 4.6, 1.8, dark);
+      case 'backcap':
+        return path(dome + `C${R - 8} ${T + 9.5} ${L + 8} ${T + 9.5} ${L - 1.5} ${T + 15}Z`, c) + path(`M43 ${T + 11}C43 ${T + 3} 57 ${T + 3} 57 ${T + 11}Z`, opening) + line(`M43 ${T + 8.5}L57 ${T + 8.5}`, dark, 2);
+      case 'beanie':
+        return path(`M${L - 2} ${T + 14}C${L - 3} ${T - 15} ${R + 3} ${T - 15} ${R + 2} ${T + 14}Z`, c)
+          + `<rect x="${L - 2.6}" y="${T + 8}" width="${R - L + 5.2}" height="9" rx="3" fill="${dark}"/>`
+          + [0.2, 0.35, 0.5, 0.65, 0.8].map((k) => line(`M${(L - 2 + (R - L + 4) * k).toFixed(1)} ${T + 9.5}l0 6`, c, 1)).join('');
+      case 'visor':
+        return path(`M${L - 1} ${T + 14}C${L + 10} ${T + 7} ${R - 10} ${T + 7} ${R + 1} ${T + 14}L${R + 1} ${T + 9}C${R - 10} ${T + 2} ${L + 10} ${T + 2} ${L - 1} ${T + 9}Z`, dark)
+          + path(`M${L} ${T + 12}C${L + 9} ${T + 7} ${R - 9} ${T + 7} ${R} ${T + 12}C${R + 4} ${T + 17} ${R - 6} ${T + 19} 50 ${T + 19}C${L + 6} ${T + 19} ${L - 4} ${T + 17} ${L} ${T + 12}Z`, c, 'opacity=".72"');
+      case 'cowboy':
+        return `<ellipse cx="50" cy="${T + 10}" rx="${R - 50 + 15}" ry="6" fill="${dark}"/>`
+          + path(`M${L + 3} ${T + 10}C${L + 1} ${T - 15} 42 ${T - 11} 50 ${T - 6}C58 ${T - 11} ${R - 1} ${T - 15} ${R - 3} ${T + 10}Z`, c)
+          + line(`M${L + 3.5} ${T + 7}C44 ${T + 10} 56 ${T + 10} ${R - 3.5} ${T + 7}`, '#3a2a1c', 2.6);
+      case 'fedora':
+        return path(`M${L - 9} ${T + 12}C${L + 10} ${T + 4} ${R - 10} ${T + 4} ${R + 9} ${T + 12}C${R + 5} ${T + 17} ${L - 5} ${T + 17} ${L - 9} ${T + 12}Z`, dark)
+          + path(`M${L + 1} ${T + 10}C${L + 3} ${T - 13} ${L + 12} ${T - 11} 50 ${T - 7}C${R - 12} ${T - 11} ${R - 3} ${T - 13} ${R - 1} ${T + 10}Z`, c)
+          + line(`M${L + 2} ${T + 7}C44 ${T + 10} 56 ${T + 10} ${R - 2} ${T + 7}`, '#17171b', 3);
+      case 'headphones':
+        return line(`M${L - 2} 47C${L - 4} ${T - 13} ${R + 4} ${T - 13} ${R + 2} 47`, '#202228', 4)
+          + `<rect x="${L - 6}" y="41" width="8.5" height="14" rx="3.5" fill="${c}"/><rect x="${R - 2.5}" y="41" width="8.5" height="14" rx="3.5" fill="${c}"/>`;
+      case 'crown':
+        return path(`M${L + 4} ${T + 6}L${L + 2} ${T - 11}L${L + 12} ${T - 2}L50 ${T - 15}L${R - 12} ${T - 2}L${R - 2} ${T - 11}L${R - 4} ${T + 6}Z`, '#f0c23c', 'stroke="#a67a14" stroke-width="1.2"')
+          + circle(50, T - 0.5, 2.4, '#c0392b') + circle(L + 10, T + 1.5, 1.6, '#2f6dd2') + circle(R - 10, T + 1.5, 1.6, '#2f6dd2');
+      default:
+        return '';
+    }
+  }
+
+  /* mood: undefined (their own look), 'happy', 'sad' or 'shock'. */
+  function render(look, mood) {
+    const a = clean(look);
+    const s = HEADS[a.face];
+    const L = 50 - s.w;
+    const R = 50 + s.w;
+    const T = s.top;
+    const B = s.chin;
+    const skin = SKIN[a.skin];
+    const hair = HAIR[a.hairColor];
+    const browColor = a.hairColor === 'white' ? '#bdbdbd' : shade(hair, a.hairColor === 'blonde' ? 0.7 : 0.85);
+    const cloth = CLOTH[a.topColor];
+    const covered = COVERING.includes(a.hat);
+    const back = BACK[a.bg];
+
+    let out = `<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="${back[0]}"/>${circle(50, 40, 40, back[1])}`;
+    out += hairBack(a.hair, hair, L, R, T, covered);
+    if (a.top === 'hoodie') out += path('M22 92C16 62 30 52 50 52S84 62 78 92Z', shade(cloth, 0.6));
+    out += path('M42 62H58V78C55 82 45 82 42 78Z', skin[1]);
+    out += clothes(a.top, cloth, skin);
+    out += circle(L, 49, 4.6, skin[0]) + circle(R, 49, 4.6, skin[0]) + line(`M${L - 1.4} 47.5q-1 2 .8 3.5 M${R + 1.4} 47.5q1 2 -.8 3.5`, skin[1], 1);
+    out += path(headPath(a.face), skin[0]);
+    if (a.hair === 'bald') out += `<ellipse cx="42" cy="${T + 8}" rx="6" ry="3" fill="#fff" opacity=".22" transform="rotate(-25 42 ${T + 8})"/>`;
+    if (a.extra === 'blush') out += `<ellipse cx="36.5" cy="57" rx="4.6" ry="2.7" fill="#e2646b" opacity=".4"/><ellipse cx="63.5" cy="57" rx="4.6" ry="2.7" fill="#e2646b" opacity=".4"/>`;
+    if (a.extra === 'freckles') out += [[35, 54], [38, 56.5], [40.5, 53.5], [36.5, 58], [65, 54], [62, 56.5], [59.5, 53.5], [63.5, 58]].map(([x, y]) => circle(x, y, 0.75, shade(skin[1], 0.78))).join('');
+    if (a.extra === 'scar') out += line('M63 53L68 60 M63.6 57.4l3 -2', shade(skin[1], 0.75), 1);
+    out += facialUnder(a.facial, hair, L, R, B);
+    out += mouth(a.mouth, mood, a.facial === 'beard' || a.facial === 'bigbeard');
+    out += facialOver(a.facial, shade(hair, 0.92));
+    out += nose(a.nose, shade(skin[1], 0.82));
+    out += eyes(a.eyes, IRIS[a.eyeColor], skin, mood);
+    out += brows(a.brows, browColor, mood);
+    out += hairFront(a.hair, hair, L, R, T, covered);
+    out += glasses(a.glasses, L, R);
+    if (a.extra === 'earrings') out += circle(L - 0.5, 55, 2.1, 'none', 'stroke="#f0c23c" stroke-width="1.3"') + circle(R + 0.5, 55, 2.1, 'none', 'stroke="#f0c23c" stroke-width="1.3"');
+    out += hat(a.hat, CLOTH[a.hatColor], L, R, T, a.hair === 'bald' ? skin[0] : hair);
+    return out + '</svg>';
+  }
+
+  root.Avatar = { OPTIONS, DEFAULT, SWATCHES, clean, random, render };
+})(window);
+</script>
+<script>
+/* Everything remembered between visits: your profile, preferences and the record of games. */
+(function (root) {
+  'use strict';
+
+  const PREFIX = 'headsup.';
+  const memory = new Map(); // fallback when the browser refuses storage
+
+  function read(key, fallback) {
+    try {
+      const raw = localStorage.getItem(PREFIX + key);
+      if (raw !== null) return JSON.parse(raw);
+    } catch (e) { /* storage blocked or corrupt: use memory */ }
+    return memory.has(key) ? memory.get(key) : fallback;
+  }
+
+  function write(key, value) {
+    memory.set(key, value);
+    try { localStorage.setItem(PREFIX + key, JSON.stringify(value)); return true; }
+    catch (e) { return false; }
+  }
+
+  function remove(key) {
+    memory.delete(key);
+    try { localStorage.removeItem(PREFIX + key); } catch (e) { /* nothing to remove */ }
+  }
+
+  const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
+
+  const cleanName = (name, fallback = 'Player') => String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 16) || fallback;
+
+  const cleanPlayer = (p, fallback) => ({ name: cleanName(p && p.name, fallback), avatar: root.Avatar.clean(p && p.avatar) });
+
+  function profile(key = 'me') {
+    const saved = read('profile.' + key, null);
+    if (saved) return saved;
+    // Blank name and a plain starting face: each player fills in their own.
+    const look = key === 'me' ? {} : { topColor: 'red', bg: 'purple' };
+    const fresh = { id: newId(), name: '', avatar: root.Avatar.clean(look) };
+    write('profile.' + key, fresh);
+    return fresh;
+  }
+
+  /* ---------- money ---------- */
+
+  const CURRENCIES = ['', '£', '$', '€', 'kr'];
+
+  /* Money games count in pennies; "" means plain chips. */
+  function money(amount, currency) {
+    const n = Math.abs(Math.round(Number(amount) || 0));
+    let text = currency
+      ? (n / 100).toLocaleString('en-GB', { minimumFractionDigits: n % 100 ? 2 : 0, maximumFractionDigits: 2 })
+      : n.toLocaleString('en-GB');
+    if (currency === 'kr') text += ' kr';
+    else if (currency) text = currency + text;
+    return (amount < 0 ? '−' : '') + text;
+  }
+
+  const signed = (amount, currency) => (amount > 0 ? '+' : '') + money(amount, currency);
+
+  /* ---------- history ---------- */
+
+  const int = (v) => (Number.isFinite(v) ? Math.round(v) : 0);
+  const CARD = /^[2-9TJQKA][shdc]$/;
+  const cards = (list) => (Array.isArray(list) ? list.filter((c) => CARD.test(c)).slice(0, 5) : []);
+
+  function cleanHand(h) {
+    return {
+      n: int(h.n), sb: int(h.sb), bb: int(h.bb), button: h.button ? 1 : 0,
+      board: cards(h.board),
+      holes: [0, 1].map((i) => (h.holes && h.holes[i] ? cards(h.holes[i]) : null)),
+      actions: (Array.isArray(h.actions) ? h.actions : []).slice(0, 80).map((a) => ({
+        seat: a.seat ? 1 : 0, type: String(a.type).slice(0, 6), street: String(a.street).slice(0, 8),
+        amount: int(a.amount), allIn: !!a.allIn,
+      })),
+      winner: h.winner === 0 || h.winner === 1 ? h.winner : null,
+      pot: int(h.pot),
+      ended: h.ended === 'showdown' ? 'showdown' : 'fold',
+      names: [0, 1].map((i) => (h.names && h.names[i] ? String(h.names[i]).slice(0, 48) : null)),
+    };
+  }
+
+  /* Records can come from a file or from the other player, so rebuild them field by field. */
+  function cleanGame(g) {
+    if (!g || typeof g.id !== 'string' || !Array.isArray(g.players) || g.players.length !== 2) return null;
+    return {
+      id: g.id.slice(0, 32),
+      type: g.type === 'sng' ? 'sng' : 'cash',
+      currency: CURRENCIES.includes(g.currency) ? g.currency : '',
+      startedAt: int(g.startedAt),
+      updatedAt: int(g.updatedAt),
+      endedAt: g.endedAt ? int(g.endedAt) : null,
+      players: g.players.map((p, i) => cleanPlayer(p, 'Player ' + (i + 1))),
+      stakes: {
+        sb: int(g.stakes?.sb), bb: int(g.stakes?.bb), startStack: int(g.stakes?.startStack),
+        levelMs: int(g.stakes?.levelMs), stake: int(g.stakes?.stake),
+      },
+      results: [0, 1].map((i) => ({
+        buyIn: int(g.results?.[i]?.buyIn), cashOut: int(g.results?.[i]?.cashOut), net: int(g.results?.[i]?.net),
+      })),
+      winner: g.winner === 0 || g.winner === 1 ? g.winner : null,
+      hands: int(g.hands),
+      handsWon: [int(g.handsWon?.[0]), int(g.handsWon?.[1])],
+      biggestPot: int(g.biggestPot),
+      log: (Array.isArray(g.log) ? g.log : []).filter(Boolean).slice(-600).map(cleanHand),
+    };
+  }
+
+  const games = () => read('history', []);
+
+  function persist(all) {
+    // If storage fills up, forget the oldest hand-by-hand detail, never the results.
+    for (let i = 0; !write('history', all) && i < all.length; i++) all[i].log = [];
+  }
+
+  /* `sync` is a copy from the other player's device: it may fill gaps, but must not overwrite
+     hands already recorded here (which hold your own cards, not theirs). */
+  function merge(mine, incoming, sync) {
+    const log = new Map(mine.log.map((h) => [h.n, h]));
+    incoming.log.forEach((h) => { if (!sync || !log.has(h.n)) log.set(h.n, h); });
+    const base = incoming.updatedAt >= mine.updatedAt ? incoming : mine;
+    return { ...base, log: [...log.values()].sort((a, b) => a.n - b.n) };
+  }
+
+  function saveGames(records, { sync = false } = {}) {
+    const all = games();
+    const deleted = read('deleted', []);
+    let count = 0;
+    for (const raw of records) {
+      const record = cleanGame(raw);
+      // Nothing to keep unless a hand was finished or somebody won (conceding counts).
+      if (!record || (!record.hands && record.winner === null)) continue;
+      if (sync && deleted.includes(record.id)) continue;
+      const at = all.findIndex((g) => g.id === record.id);
+      if (at >= 0) all[at] = merge(all[at], record, sync);
+      else { all.push(record); count++; }
+    }
+    all.sort((a, b) => a.startedAt - b.startedAt);
+    persist(all);
+    return count;
+  }
+
+  function deleteGame(id) {
+    write('deleted', read('deleted', []).concat(id).slice(-500));
+    persist(games().filter((g) => g.id !== id));
+  }
+
+  const nameKey = (name) => name.trim().toLowerCase();
+
+  /* Running score for every pair of names that has played. */
+  function scoreboard(all) {
+    const pairs = new Map();
+    for (const g of all) {
+      const keys = g.players.map((p) => nameKey(p.name));
+      const order = keys[0] <= keys[1] ? [0, 1] : [1, 0];
+      const key = order.map((i) => keys[i]).join('|');
+      let pair = pairs.get(key);
+      if (!pair) {
+        pair = { players: null, updatedAt: 0, cash: {}, cashSessions: 0, sng: {}, sngPlayed: 0, sngWins: [0, 0], hands: 0, handsWon: [0, 0], biggest: {} };
+        pairs.set(key, pair);
+      }
+      if (g.updatedAt >= pair.updatedAt) {
+        pair.updatedAt = g.updatedAt;
+        pair.players = order.map((i) => g.players[i]);
+      }
+      pair.hands += g.hands;
+      order.forEach((seat, i) => { pair.handsWon[i] += g.handsWon[seat]; });
+      const unit = g.type === 'cash' ? g.currency : 'sng';
+      pair.biggest[unit] = Math.max(pair.biggest[unit] || 0, g.biggestPot);
+      const book = g.type === 'cash' ? pair.cash : pair.sng;
+      if (g.type === 'cash') pair.cashSessions++;
+      else if (g.winner !== null) {
+        pair.sngPlayed++;
+        pair.sngWins[order.indexOf(g.winner)]++;
+      }
+      if (g.type === 'cash' || g.winner !== null) {
+        const tally = (book[g.currency] = book[g.currency] || [0, 0]);
+        order.forEach((seat, i) => { tally[i] += g.results[seat].net; });
+      }
+    }
+    return [...pairs.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  root.Store = {
+    read, write, remove, newId, cleanName, cleanPlayer, profile,
+    saveProfile: (key, value) => write('profile.' + key, value),
+    CURRENCIES, money, signed,
+    games, cleanGame, saveGames, deleteGame, scoreboard,
+  };
+})(window);
+</script>
+<script>
+/* The link between the two players. Messages go through free public message relays (MQTT over
+   secure WebSockets), which work on mobile data, where a direct browser-to-browser link often
+   cannot be made. Everything is encrypted with a key made from the table code, so a relay only
+   ever sees noise. Nothing is trusted to a relay: the cards protect themselves (see cards.js). */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.Net = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const RELAYS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+  const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no look-alikes (0/O, 1/I/L)
+  const CODE_LENGTH = 8;
+
+  const newCode = () => Array.from(crypto.getRandomValues(new Uint32Array(CODE_LENGTH)), (n) => LETTERS[n % LETTERS.length]).join('');
+  const tidyCode = (text) => String(text || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE_LENGTH);
+  const showCode = (code) => (code.length === CODE_LENGTH ? `${code.slice(0, 4)}-${code.slice(4)}` : code);
+
+  const toHex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  const randomId = () => toHex(crypto.getRandomValues(new Uint8Array(8)));
+  const utf8 = new TextEncoder();
+  const text = new TextDecoder();
+
+  /* The key and the relay address both come from the code, the slow way, so that neither can be
+     worked back to it by someone watching the relay. */
+  async function derive(code) {
+    const material = await crypto.subtle.importKey('raw', utf8.encode(code), 'PBKDF2', false, ['deriveBits']);
+    const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: utf8.encode('heads-up-holdem/2'), iterations: 200000 }, material, 384));
+    return {
+      key: await crypto.subtle.importKey('raw', bits.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']),
+      topic: 'huh2/' + toHex(bits.slice(32)),
+    };
+  }
+
+  async function seal(key, value) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const body = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, utf8.encode(JSON.stringify(value))));
+    return join([iv, body]);
+  }
+
+  async function unseal(key, bytes) {
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12) }, key, bytes.slice(12));
+    return JSON.parse(text.decode(plain));
+  }
+
+  /* ---------- just enough MQTT ---------- */
+
+  function join(parts) {
+    const out = new Uint8Array(parts.reduce((sum, p) => sum + p.length, 0));
+    let at = 0;
+    for (const p of parts) { out.set(p, at); at += p.length; }
+    return out;
+  }
+
+  const field = (value) => { const b = utf8.encode(value); return join([[b.length >> 8, b.length & 255], b]); };
+
+  function packet(type, ...parts) {
+    const body = join(parts);
+    const head = [type];
+    let left = body.length;
+    do { head.push((left % 128) | (left >= 128 ? 128 : 0)); left = Math.floor(left / 128); } while (left);
+    return join([head, body]);
+  }
+
+  /* One connection to one relay, reconnecting for as long as it is wanted. */
+  function relay(url, subscribeTo, onPayload, onChange) {
+    let socket = null;
+    let ready = false;
+    let stopped = false;
+    let retry = null;
+    let delay = 1000;
+    let heard = 0;
+    let buffer = new Uint8Array(0);
+
+    function connect() {
+      clearTimeout(retry);
+      if (stopped) return;
+      buffer = new Uint8Array(0);
+      heard = Date.now();
+      let mine;
+      try { mine = new WebSocket(url, 'mqtt'); } catch (e) { again(); return; }
+      socket = mine;
+      mine.binaryType = 'arraybuffer';
+      mine.onopen = () => mine.send(packet(0x10, field('MQTT'), [4, 2, 0, 30], field('huh' + randomId())));
+      mine.onmessage = (e) => { if (mine === socket) feed(new Uint8Array(e.data)); };
+      mine.onclose = () => { if (mine === socket) drop(); };
+      mine.onerror = () => {}; // a close always follows
+    }
+
+    function again() {
+      if (stopped) return;
+      clearTimeout(retry);
+      retry = setTimeout(connect, delay);
+      delay = Math.min(delay * 2, 10000);
+    }
+
+    function drop() {
+      const was = ready;
+      const old = socket;
+      socket = null;
+      ready = false;
+      if (old) { try { old.close(); } catch (e) { /* already closed */ } }
+      if (was) onChange();
+      again();
+    }
+
+    function feed(chunk) {
+      heard = Date.now();
+      buffer = join([buffer, chunk]);
+      for (;;) {
+        let length = 0;
+        let scale = 1;
+        let at = 1;
+        let byte;
+        do {
+          if (at >= buffer.length || at > 4) return;
+          byte = buffer[at++];
+          length += (byte & 127) * scale;
+          scale *= 128;
+        } while (byte & 128);
+        if (buffer.length < at + length) return;
+        const first = buffer[0];
+        const body = buffer.slice(at, at + length);
+        buffer = buffer.slice(at + length);
+        handle(first, body);
+        if (!socket) return;
+      }
+    }
+
+    function handle(first, body) {
+      const type = first >> 4;
+      if (type === 2) { // connected
+        if (body[1] !== 0) drop();
+        else socket.send(packet(0x82, [0, 1], field(subscribeTo), [0]));
+      } else if (type === 9) { // subscribed (0x80 means refused)
+        if (body[2] === 0x80) { drop(); return; }
+        ready = true;
+        delay = 1000;
+        onChange();
+      } else if (type === 3) { // a message
+        const skip = 2 + ((body[0] << 8) | body[1]) + (first & 6 ? 2 : 0);
+        onPayload(body.slice(skip));
+      }
+    }
+
+    connect();
+    return {
+      get ready() { return ready; },
+      publish(topic, payload) { if (ready && socket.readyState === 1) socket.send(packet(0x30, field(topic), payload)); },
+      /* Called now and then: ping a quiet line, give up on a dead one. */
+      check() {
+        if (!socket) return;
+        const quiet = Date.now() - heard;
+        if (quiet > (ready ? 35000 : 12000)) drop();
+        else if (ready && quiet > 8000) socket.send(packet(0xc0));
+      },
+      /* The phone has just woken: the line may look open and be dead. */
+      wake() {
+        delay = 1000;
+        if (!ready) { if (!socket) connect(); return; }
+        const asked = Date.now();
+        try { socket.send(packet(0xc0)); } catch (e) { drop(); return; }
+        setTimeout(() => { if (ready && heard < asked) drop(); }, 4000);
+      },
+      close() {
+        stopped = true;
+        clearTimeout(retry);
+        if (socket) { if (ready) socket.send(packet(0xe0)); socket.close(); }
+      },
+    };
+  }
+
+  /* ---------- channels ---------- */
+
+  /* Opens one end of a table. onPeer(channel) fires for each new page heard from on the other end
+     (a reload counts as new). A channel delivers messages once each and in order:
+       channel.send(msg), channel.close(), channel.onmessage, channel.ondown, channel.onup
+     onStatus(kind) reports 'ready', 'offline' (no relay reachable) or 'nobody' (guest only). */
+  function open({ code, role, onPeer, onStatus, relays: urls = RELAYS }) {
+    const me = randomId();
+    const other = role === 'host' ? 'guest' : 'host';
+    const channels = new Map();
+    const relays = [];
+    let keys = null;
+    let stopped = false;
+    let outbox = Promise.resolve();
+    let inbox = Promise.resolve();
+    let status = '';
+    let since = Date.now();
+
+    function report(kind) {
+      if (kind !== status && !stopped) { status = kind; onStatus(kind); }
+    }
+
+    function post(frame) {
+      outbox = outbox.then(async () => {
+        if (!keys) return;
+        const payload = await seal(keys.key, frame);
+        for (const r of relays) r.publish(`${keys.topic}/${other}`, payload);
+      }).catch(() => {});
+    }
+
+    const ping = (c) => post({ i: me, p: c.id, s: 0, a: c.expected - 1 });
+    const data = (c, s, m) => post({ i: me, p: c.id, s, a: c.expected - 1, m });
+
+    function makeChannel(id) {
+      const c = {
+        id, next: 1, queue: new Map(), expected: 1, early: new Map(), heard: Date.now(), alive: true, closed: false,
+        onmessage: null, ondown: null, onup: null,
+        send(message) {
+          if (c.closed) return;
+          const s = c.next++;
+          c.queue.set(s, { message, at: Date.now() });
+          data(c, s, message);
+        },
+        close() { c.closed = true; c.queue.clear(); },
+      };
+      return c;
+    }
+
+    function receive(frame) {
+      if (!frame || typeof frame.i !== 'string' || frame.i === me) return;
+      let c = channels.get(frame.i);
+      const isNew = !c;
+      if (isNew) {
+        // A guest only answers someone who is talking to this very page.
+        if (role === 'guest' && frame.p !== me) return;
+        c = makeChannel(frame.i);
+        channels.set(frame.i, c);
+      }
+      if (c.closed) return;
+      c.heard = Date.now();
+      if (isNew) onPeer(c);
+      else if (!c.alive) { c.alive = true; if (c.onup) c.onup(); }
+      if (frame.p !== me) { if (role === 'host') ping(c); return; }
+      for (const s of c.queue.keys()) if (s <= frame.a) c.queue.delete(s);
+      if (frame.s > 0) {
+        if (frame.s >= c.expected && c.early.size < 100) c.early.set(frame.s, frame.m);
+        while (c.early.has(c.expected) && !c.closed) {
+          const message = c.early.get(c.expected);
+          c.early.delete(c.expected);
+          c.expected++;
+          try { if (c.onmessage) c.onmessage(message); } catch (e) { console.error(e); }
+        }
+        ping(c); // says it arrived
+      } else if (isNew) ping(c);
+    }
+
+    function beat() {
+      if (stopped || !keys) return;
+      const now = Date.now();
+      const up = relays.some((r) => r.ready);
+      for (const r of relays) r.check();
+      let talking = false;
+      for (const c of channels.values()) {
+        if (c.alive && now - c.heard > 9000) { c.alive = false; if (c.ondown) c.ondown(); }
+        // A line silent for minutes is left alone but never forgotten: a locked phone still has
+        // its end of it, and must find this one as it left it.
+        if (c.closed || (!c.alive && now - c.heard > 180000)) continue;
+        talking = talking || c.alive;
+        for (const [s, item] of c.queue) if (now - item.at > 2500) { item.at = now; data(c, s, item.message); }
+        ping(c);
+      }
+      if (role === 'guest' && !talking) post({ i: me, p: null, s: 0, a: 0 }); // anyone there?
+      if (!up) { if (now - since > 8000) report('offline'); }
+      else if (role === 'guest' && !talking && now - since > 7000) report('nobody');
+      else report('ready');
+    }
+
+    function wake() {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      since = Date.now();
+      for (const c of channels.values()) c.heard = Math.max(c.heard, Date.now() - 4000); // a little grace
+      for (const r of relays) r.wake();
+      beat();
+    }
+
+    const timer = setInterval(beat, 2000);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', wake);
+      window.addEventListener('online', wake);
+    }
+
+    derive(code).then((made) => {
+      if (stopped) return;
+      keys = made;
+      for (const url of urls) {
+        relays.push(relay(url, `${keys.topic}/${role}`, (bytes) => {
+          inbox = inbox.then(() => unseal(keys.key, bytes)).then(receive).catch(() => {}); // not ours: ignore
+        }, beat));
+      }
+    }).catch(() => report('unsupported'));
+
+    return {
+      close() {
+        if (stopped) return;
+        stopped = true;
+        clearInterval(timer);
+        if (typeof document !== 'undefined') {
+          document.removeEventListener('visibilitychange', wake);
+          window.removeEventListener('online', wake);
+        }
+        // Let a parting message get away first.
+        outbox.then(() => setTimeout(() => { for (const r of relays) r.close(); }, 200));
+      },
+    };
+  }
+
+  return { newCode, tidyCode, showCode, open, CODE_LENGTH };
+});
+</script>
+<script>
+/* A table in progress.
+
+   The rules run in a "dealer". On a shared screen there is just the one. Online, each side runs
+   its own and feeds it the same moves in the same order (the host sets the order), so neither has
+   to take the other's word for anything: every move is checked against the rules, the guest only
+   accepts moves in its own name that it really asked for, and the cards are shuffled by both
+   sides together, so that neither ever holds the other's (see cards.js). */
+(function (root) {
+  'use strict';
+
+  const { Poker, Cards, Store, Net } = root;
+  const PROTOCOL = 2;
+  const MAX_SHUFFLES = 30; // restarts allowed per deck before it looks like fishing for a lucky check
+  const GUEST_MAY = ['act', 'show', 'topup', 'end', 'concede', 'deal', 'rematch'];
+  const FAULTS = {
+    shuffle: 'A shuffled deck failed its check.',
+    card: 'A card failed its check.',
+    move: 'A move turned up in your name that you never made.',
+    deck: 'A hand was dealt from a deck you had not agreed.',
+    rules: 'A move broke the rules.',
+    button: 'The dealer button was not where the toss put it.',
+    clock: 'The blind clock ran faster than time.',
+    step: 'The two games no longer agree.',
+    shuffles: 'The shuffle kept being restarted.',
+    garbled: 'A message made no sense.',
+  };
+
+  const int = (v) => (Number.isFinite(v) ? Math.round(v) : 0);
+  const cleanSetup = (s) => ({
+    type: s.type === 'sng' ? 'sng' : 'cash',
+    currency: Store.CURRENCIES.includes(s.currency) ? s.currency : '',
+    sb: int(s.sb), bb: int(s.bb), startStack: int(s.startStack), levelMs: int(s.levelMs), stake: int(s.stake),
+  });
+
+  const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+  /* Games both of these two played in, with folded cards removed before sharing. */
+  function sharedGames(a, b) {
+    return Store.games()
+      .filter((g) => g.players.some((p) => sameName(p.name, a)) && g.players.some((p) => sameName(p.name, b)))
+      .slice(-100)
+      .map((g) => ({ ...g, log: g.log.slice(-150).map((h) => (h.ended === 'showdown' ? h : { ...h, holes: [null, null], names: [null, null] })) }));
+  }
+
+  /* ---------- dealer ---------- */
+
+  /* `due(cmd)` carries out a step whose time has come (the next deal, the next street of an
+     all-in run-out). Without it the dealer only counts down and waits to be told. */
+  function createDealer({ setup, players, saved, born, onChange, due }) {
+    const fresh = (id = Store.newId(), at = Date.now()) => ({
+      game: Poker.createGame(setup), id, startedAt: at, updatedAt: at, endedAt: null,
+      winner: null, over: false, endAfterHand: false, logged: 0, handsWon: [0, 0], biggestPot: 0,
+      logs: [[], [], []], // hand history as remembered by seat 0, seat 1, and a shared screen
+      settled: [0, 1].map(() => ({ stack: setup.startStack, buyIn: setup.startStack })),
+    });
+    const state = saved || fresh(born && born.id, born && born.startedAt);
+    let timer = null;
+    let dealAt = 0;
+    let held = true; // nothing moves until everyone is connected
+    let ticked = Date.now();
+
+    const ticker = setInterval(() => {
+      const now = Date.now();
+      // A locked phone stops timers, and the blind clock sleeps with it.
+      if (!held && !state.over && state.game.hand) Poker.tickClock(state.game, Math.min(now - ticked, 5000));
+      ticked = now;
+    }, 1000);
+
+    function bank() {
+      state.settled = state.game.seats.map((s) => ({ ...s }));
+      state.updatedAt = Date.now();
+    }
+
+    function logHand() {
+      const h = state.game.hand;
+      if (!h || h.street !== 'done') return;
+      if (state.logged !== h.no) {
+        state.logged = h.no;
+        if (h.result.winner !== null) state.handsWon[h.result.winner] += 1;
+        state.biggestPot = Math.max(state.biggestPot, h.result.pot);
+      }
+      [0, 1, -1].forEach((seat, i) => {
+        const sees = (s) => s === seat || h.revealed[s];
+        const entry = {
+          n: h.no, sb: h.sb, bb: h.bb, button: h.button, board: h.board.slice(),
+          holes: [0, 1].map((s) => (sees(s) ? h.holes[s].slice() : null)),
+          actions: h.actions.slice(), winner: h.result.winner, pot: h.result.pot, ended: h.result.type,
+          names: [0, 1].map((s) => (h.result.hands && sees(s) ? h.result.hands[s].name : null)),
+        };
+        const log = state.logs[i];
+        if (log.length && log[log.length - 1].n === h.no) log[log.length - 1] = entry;
+        else log.push(entry);
+        if (log.length > 600) log.shift();
+      });
+      bank();
+    }
+
+    function results() {
+      if (setup.type === 'sng') {
+        return [0, 1].map((i) => {
+          if (state.winner === null) return { buyIn: setup.stake, cashOut: 0, net: 0 };
+          const won = state.winner === i;
+          return { buyIn: setup.stake, cashOut: won ? setup.stake * 2 : 0, net: won ? setup.stake : -setup.stake };
+        });
+      }
+      return state.settled.map((s) => ({ buyIn: s.buyIn, cashOut: s.stack, net: s.stack - s.buyIn }));
+    }
+
+    function finish(winner) {
+      if (state.over) return;
+      // A conceded sit and go may stop mid-hand. The hand stays on the table as it was: the chips
+      // no longer matter, and throwing it away would look like a game that never started.
+      bank();
+      state.over = true;
+      state.endedAt = state.updatedAt;
+      if (setup.type === 'sng') state.winner = winner;
+      else {
+        const net = state.settled[0].stack - state.settled[0].buyIn;
+        state.winner = net > 0 ? 0 : net < 0 ? 1 : null;
+      }
+    }
+
+    function later(cmd, ms) {
+      if (held) return;
+      dealAt = Date.now() + ms;
+      if (due) timer = setTimeout(() => due(cmd), ms);
+    }
+
+    /* Call after anything changes: books the hand, then schedules whatever comes next. */
+    function changed() {
+      clearTimeout(timer);
+      dealAt = 0;
+      const h = state.game.hand;
+      if (h && !state.over) {
+        if (h.street === 'done') {
+          logHand();
+          const champion = Poker.sngWinner(state.game);
+          if (champion !== null) finish(champion);
+          else if (state.endAfterHand) finish();
+          else if (Poker.canDeal(state.game)) later({ kind: 'deal' }, h.result.type === 'showdown' ? 7000 : 3800);
+        } else if (h.runout) later({ kind: 'run' }, 1300);
+      }
+      onChange();
+    }
+
+    function deal(cmd) {
+      const game = state.game;
+      if (state.over || !Poker.canDeal(game)) return false;
+      if (cmd.d === undefined) Poker.startHand(game);
+      else {
+        // Online: every card starts face down, named by its place in the deck both sides shuffled.
+        game.clockMs = cmd.clock;
+        Poker.startHand(game, { deck: Array.from({ length: 52 }, (_, i) => '?' + i), button: cmd.button });
+        game.hand.deckNo = cmd.d;
+      }
+      changed();
+      return true;
+    }
+
+    /* Returns whether the move was allowed. */
+    function command(seat, cmd) {
+      const game = state.game;
+      switch (cmd && cmd.kind) {
+        case 'act':
+          if (state.over || cmd.seq !== game.seq) return false; // stale click
+          try { Poker.applyAction(game, seat, { type: cmd.type, amount: cmd.amount }); }
+          catch (e) { return false; }
+          changed();
+          return true;
+        case 'deal':
+          return deal(cmd);
+        case 'run':
+          if (state.over || !Poker.dealNext(game)) return false;
+          changed();
+          return true;
+        case 'forfeit':
+          if (state.over || !Poker.forfeit(game, seat)) return false;
+          changed();
+          return true;
+        case 'show':
+          if (!Poker.showCards(game, seat)) return false;
+          logHand();
+          if (dealAt) { clearTimeout(timer); later({ kind: 'deal' }, 4000); }
+          onChange();
+          return true;
+        case 'topup':
+          if (state.over || !Poker.topUp(game, seat)) return false;
+          changed();
+          return true;
+        case 'end':
+          if (state.over || setup.type !== 'cash') return false;
+          if (Poker.handLive(game)) { state.endAfterHand = !state.endAfterHand; onChange(); }
+          else { finish(); changed(); }
+          return true;
+        case 'concede':
+          if (state.over || setup.type !== 'sng') return false;
+          finish(1 - seat);
+          changed();
+          return true;
+        case 'rematch':
+          if (!state.over) return false;
+          Object.assign(state, fresh(cmd.id, cmd.startedAt));
+          return deal(cmd);
+        default:
+          return false;
+      }
+    }
+
+    return {
+      players,
+      setup,
+      command,
+      hold(on) {
+        held = on;
+        ticked = Date.now();
+        if (on) { clearTimeout(timer); dealAt = 0; onChange(); }
+        else changed();
+      },
+      /* A face-down card has been turned over; then whatever was waiting on it can happen. */
+      learn: (place, card) => Poker.reveal(state.game, place, card),
+      caughtUp() {
+        if (Poker.settle(state.game)) changed();
+        else { logHand(); onChange(); }
+      },
+      started: () => !!state.game.hand,
+      isOver: () => state.over,
+      packet(seat) {
+        return {
+          view: Poker.viewFor(state.game, seat),
+          players,
+          setup,
+          gameId: state.id,
+          nextDealIn: dealAt ? Math.max(0, dealAt - Date.now()) : null,
+          levelLeft: setup.type === 'sng' ? Math.max(0, setup.levelMs - state.game.clockMs) : null,
+          endAfterHand: state.endAfterHand,
+          paused: held,
+          over: state.over
+            ? { winner: state.winner, results: results(), hands: state.logged, handsWon: state.handsWon, biggestPot: state.biggestPot }
+            : null,
+        };
+      },
+      record(seat) {
+        return {
+          id: state.id, type: setup.type, currency: setup.currency,
+          startedAt: state.startedAt, updatedAt: state.updatedAt, endedAt: state.endedAt,
+          players: players.map((p) => ({ name: p.name, avatar: p.avatar })),
+          stakes: { sb: setup.sb, bb: setup.bb, startStack: setup.startStack, levelMs: setup.levelMs, stake: setup.stake },
+          results: results(), winner: state.winner, hands: state.logged, handsWon: state.handsWon.slice(),
+          biggestPot: state.biggestPot, log: state.logs[seat < 0 ? 2 : seat].slice(),
+        };
+      },
+      snapshot: () => state,
+      destroy() { clearTimeout(timer); clearInterval(ticker); },
+    };
+  }
+
+  /* ---------- same screen ---------- */
+
+  function localTable({ setup, players, saved, ui }) {
+    let stamp = '';
+    const table = { mode: 'local', seat: 0, status: { connected: true }, players: saved ? saved.players : players };
+    const dealer = createDealer({
+      setup: cleanSetup(saved ? saved.setup : setup),
+      players: table.players,
+      saved: saved && saved.state,
+      due: (cmd) => dealer.command(0, cmd),
+      onChange() {
+        const record = dealer.record(-1);
+        const next = `${record.id}:${record.hands}:${record.updatedAt}`;
+        if (next !== stamp) { stamp = next; Store.saveGames([record]); }
+        // Remembers the table so a refresh or a flat battery does not lose the game.
+        if (dealer.isOver()) Store.remove('resume');
+        else if (dealer.started()) Store.write('resume', { mode: 'local', savedAt: Date.now(), setup: dealer.setup, players: dealer.players, state: dealer.snapshot() });
+        ui.update();
+      },
+    });
+    return Object.assign(table, {
+      packet: (peek) => dealer.packet(peek),
+      command: (cmd, seat) => dealer.command(seat, cmd),
+      start() {
+        dealer.hold(false);
+        if (!dealer.started()) dealer.command(0, { kind: 'deal' });
+      },
+      leave() { dealer.destroy(); },
+    });
+  }
+
+  /* ---------- online ---------- */
+
+  function onlineTable({ role, code, setup, me, saved, ui }) {
+    const hosting = role === 'host';
+    const seat = hosting ? 0 : 1;
+    const other = 1 - seat;
+    const storeKey = hosting ? 'resume' : 'seat';
+    const mine = Store.cleanPlayer(me, hosting ? 'Host' : 'Guest');
+
+    let dealer = null;
+    let channel = null;  // the line to the other side
+    let guestId = null;
+    let count = 0;       // moves made so far
+    let recent = [];     // host: what was last sent, for a partner who missed some
+    let deck = null;     // the deck in play: my secret, their public key, the locked cards
+    let spare = null;    // the next one, shuffled, checked and waiting
+    let lastDeck = 0;    // the highest numbered deck dealt, so none is dealt twice
+    let asks = {};       // guest: moves asked for and not yet seen
+    let talk = null;     // a shuffle in progress
+    let waiting = null;  // host: a deal that is waiting for the shuffle
+    let stamp = '';
+    const shuffles = {}; // attempts per deck number
+
+    const table = {
+      mode: role,
+      seat,
+      code,
+      players: hosting ? [mine, null] : null,
+      setup: hosting && setup ? cleanSetup(setup) : null,
+      status: { ready: false, connected: false, trouble: null, refused: null, closed: false, fault: null, shuffling: false },
+    };
+
+    function makeDealer(state, born) {
+      if (dealer) dealer.destroy();
+      dealer = createDealer({
+        setup: table.setup, players: table.players, saved: state, born, onChange: publish,
+        due: hosting ? (cmd) => order(0, cmd) : null,
+      });
+    }
+
+    function persist() {
+      if (!dealer) return;
+      if (dealer.isOver()) Store.remove(storeKey);
+      else if (dealer.started()) {
+        Store.write(storeKey, {
+          v: PROTOCOL, mode: role, code, guestId, savedAt: Date.now(), setup: table.setup, players: table.players,
+          state: dealer.snapshot(), count, recent, deck, spare, lastDeck, asks,
+        });
+      }
+    }
+
+    function publish() {
+      if (dealer) {
+        const record = dealer.record(seat);
+        const next = `${record.id}:${record.hands}:${record.updatedAt}`;
+        if (next !== stamp) { stamp = next; Store.saveGames([record]); }
+        persist();
+      }
+      ui.update();
+    }
+
+    if (saved) {
+      table.players = saved.players;
+      table.setup = cleanSetup(saved.setup);
+      ({ guestId, count, recent, deck, spare, lastDeck, asks } = saved);
+      makeDealer(saved.state);
+    }
+
+    /* Something from the other side did not stand up. Stop, and say so. */
+    function fault(kind) {
+      if (table.status.fault) return false;
+      table.status.fault = FAULTS[kind] || FAULTS.garbled;
+      talk = null;
+      if (channel) channel.send({ t: 'stop', why: kind });
+      if (dealer) dealer.hold(true);
+      publish();
+      return false;
+    }
+
+    const hand = () => dealer && dealer.snapshot().game.hand;
+    /* A request is only good for the hand it was made in, so it cannot be held back and played later. */
+    const current = (cmd) => cmd.game === dealer.snapshot().id && cmd.hand === dealer.snapshot().game.handNo;
+    const summary = () => {
+      const g = dealer.snapshot().game;
+      const h = g.hand;
+      // Whether a showdown is paid out yet depends on which cards have arrived, so leave that out.
+      const shown = h.street === 'showdown' || !!(h.result && h.result.type === 'showdown');
+      return JSON.stringify([h.no, shown ? 'showdown' : h.street, h.toAct, h.total, h.board.length, shown ? 0 : g.seats.map((s) => s.stack)]);
+    };
+
+    /* Host: note what was sent, against the move it followed. */
+    function note(n, game, msg) {
+      recent.push({ n, game, msg });
+      if (recent.length > 60) recent.shift();
+    }
+
+    /* ----- cards ----- */
+
+    const toss = (a, b) => parseInt(Cards.sha256(a + b).slice(0, 1), 16) & 1;
+    const fingerprint = (d) => (d ? Cards.sha256(d.cards.join('')).slice(0, 16) : null);
+
+    /* The hand just dealt uses the spare: note which places in it are whose. */
+    function takeDeck() {
+      const h = hand();
+      const place = (mark) => Number(mark.slice(1));
+      deck = {
+        d: spare.d, secret: spare.secret, pk: spare.pk, cards: spare.cards, got: {}, sent: [],
+        holes: h.holes.map((cards) => cards.map(place)),
+        board: h.deck.slice(-5).reverse().map(place),
+      };
+      lastDeck = spare.d;
+      spare = null;
+    }
+
+    /* Hand over my half of every card the other side is now entitled to see. */
+    function pay() {
+      const h = hand();
+      if (!channel || !deck || !h || h.deckNo !== deck.d || table.status.fault) return;
+      const owed = [...deck.holes[other], ...deck.board.slice(0, h.board.length), ...(h.revealed[seat] ? deck.holes[seat] : [])];
+      const due = owed.filter((place) => !deck.sent.includes(place));
+      if (!due.length) return;
+      deck.sent.push(...due);
+      const msg = { t: 'halves', d: deck.d, list: due.map((place) => [place, ...Cards.share(deck.cards[place], deck.secret)]) };
+      if (hosting) { note(count, null, msg); persist(); }
+      channel.send(msg);
+    }
+
+    function turnOver() {
+      const h = hand();
+      if (!h || !deck || h.deckNo !== deck.d) return;
+      for (const [place, card] of Object.entries(deck.got)) dealer.learn(Number(place), card);
+      dealer.caughtUp();
+    }
+
+    function onHalves(msg) {
+      if (!deck || msg.d !== deck.d || !Array.isArray(msg.list) || msg.list.length > 9) return;
+      for (const [place, ...half] of msg.list) {
+        if (!Number.isInteger(place) || place < 0 || place > 51 || deck.got[place]) continue;
+        if (!Cards.checkShare(deck.cards[place], deck.pk, half)) return fault('card');
+        const card = Cards.open(half, deck.secret);
+        if (!card) return fault('card');
+        deck.got[place] = card;
+      }
+      turnOver();
+    }
+
+    /* ----- shuffling: host locks and mixes, guest locks and mixes again, each checks the other ----- */
+
+    function newAttempt(d) {
+      shuffles[d] = (shuffles[d] || 0) + 1;
+      return shuffles[d] <= MAX_SHUFFLES || fault('shuffles');
+    }
+
+    async function maybeShuffle() {
+      if (!hosting || !channel || !table.status.connected || table.status.fault || spare || talk) return;
+      const d = lastDeck + 1;
+      if (!newAttempt(d)) return;
+      const t = (talk = { d, attempt: shuffles[d], nonce: Store.newId() });
+      const made = await Cards.shuffle(Cards.unshuffled());
+      if (talk !== t) return;
+      t.made = made;
+      channel.send({ t: 'deck1', d, attempt: t.attempt, pk: made.pk, deck: made.deck, commits: made.commits, coin: Cards.sha256(t.nonce) });
+    }
+
+    async function onDeck1(msg) {
+      const d = msg.d;
+      if (table.status.fault || !Number.isInteger(d) || d <= lastDeck || !Array.isArray(msg.deck) || msg.deck.length !== 52) return;
+      if (!newAttempt(d)) return;
+      if (spare && spare.d === d) spare = null; // the host is doing this one again
+      const t = (talk = { d, attempt: msg.attempt, theirs: { pk: msg.pk, deck: msg.deck, commits: msg.commits }, sealed: String(msg.coin), nonce: Store.newId() });
+      const made = await Cards.shuffle(msg.deck);
+      if (talk !== t) return;
+      t.made = made;
+      t.question = Cards.bits();
+      channel.send({ t: 'deck2', d, attempt: t.attempt, question: t.question, pk: made.pk, deck: made.deck, commits: made.commits, coin: t.nonce });
+    }
+
+    const matches = (msg) => talk && talk.made && msg.d === talk.d && msg.attempt === talk.attempt;
+
+    function onDeck2(msg) {
+      if (!matches(msg) || talk.theirs) return;
+      talk.theirs = { pk: msg.pk, deck: msg.deck, commits: msg.commits };
+      talk.theirNonce = String(msg.coin);
+      talk.question = Cards.bits();
+      channel.send({ t: 'prove1', d: talk.d, attempt: talk.attempt, answers: Cards.respond(talk.made, msg.question), question: talk.question, coin: talk.nonce });
+    }
+
+    async function onProve1(msg) {
+      if (!matches(msg) || talk.checking) return;
+      const t = talk;
+      t.checking = true;
+      const good = Cards.sha256(String(msg.coin)) === t.sealed && await Cards.verify(Cards.unshuffled(), t.theirs, t.question, msg.answers);
+      if (talk !== t) return;
+      if (!good) { fault('shuffle'); return; }
+      const answers = Cards.respond(t.made, msg.question);
+      talk = null;
+      spare = { d: t.d, secret: t.made.secret, pk: t.theirs.pk, cards: t.made.deck, coin: toss(String(msg.coin), t.nonce) };
+      persist(); // we must still have this when the deal comes
+      channel.send({ t: 'prove2', d: t.d, attempt: t.attempt, answers });
+    }
+
+    async function onProve2(msg) {
+      if (!matches(msg) || !talk.theirs || talk.checking) return;
+      const t = talk;
+      t.checking = true;
+      const good = await Cards.verify(t.made.deck, t.theirs, t.question, msg.answers);
+      if (talk !== t) return;
+      talk = null;
+      if (!good) { fault('shuffle'); return; }
+      spare = { d: t.d, secret: t.made.secret, pk: t.theirs.pk, cards: t.theirs.deck, coin: toss(t.nonce, t.theirNonce) };
+      persist();
+      if (waiting) order(waiting.by, waiting.cmd, waiting.ask);
+    }
+
+    /* ----- moves ----- */
+
+    /* Host only: decide the next move, make it, then tell the guest. */
+    function order(by, cmd, ask) {
+      if (!dealer || !channel || table.status.fault) return false;
+      if (by === 1 && !current(cmd)) { channel.send({ t: 'no', ask }); return false; }
+      const dealing = cmd.kind === 'deal' || cmd.kind === 'rematch';
+      if (dealing) {
+        const game = dealer.snapshot().game;
+        const possible = cmd.kind === 'rematch' ? dealer.isOver() : !dealer.isOver() && Poker.canDeal(game);
+        if (!possible) {
+          waiting = null;
+          if (ask) channel.send({ t: 'no', ask });
+          return false;
+        }
+        if (!spare) {
+          waiting = { by, cmd, ask };
+          table.status.shuffling = true;
+          maybeShuffle().catch(garbled);
+          ui.update();
+          return false;
+        }
+        waiting = null;
+        table.status.shuffling = false;
+        by = 0;
+        cmd = cmd.kind === 'deal'
+          ? { kind: 'deal', d: spare.d, clock: game.clockMs, ...(game.button === null ? { button: spare.coin } : {}) }
+          : { kind: 'rematch', id: Store.newId(), startedAt: Date.now(), d: spare.d, clock: 0, button: spare.coin };
+      }
+      if (!dealer.command(by, cmd)) {
+        if (ask) channel.send({ t: 'no', ask });
+        return false;
+      }
+      if (dealing) takeDeck();
+      const move = { n: ++count, seat: by, cmd, ask };
+      if (cmd.kind === 'act' || cmd.kind === 'run') move.summary = summary();
+      note(count, dealer.snapshot().id, { t: 'do', move });
+      persist();
+      channel.send({ t: 'do', move });
+      pay(); // after the move, so the guest knows what these belong to
+      publish();
+      maybeShuffle().catch(garbled);
+      return true;
+    }
+
+    /* Guest only: check a move from the host before making it. */
+    function follow(move) {
+      if (table.status.fault) return false;
+      if (!dealer || !move || move.n !== count + 1) return fault('step');
+      const { cmd } = move;
+      const asked = move.ask ? asks[move.ask] : null;
+      if (move.ask) delete asks[move.ask];
+      const mineAsAsked = move.seat === 1 && asked && JSON.stringify(asked) === JSON.stringify(cmd) && current(cmd);
+      const lostCards = move.seat === 1 && cmd.kind === 'forfeit' && !(deck && hand() && deck.d === hand().deckNo);
+      if (move.seat !== 0 && !mineAsAsked && !lostCards) return fault('move');
+      const dealing = cmd.kind === 'deal' || cmd.kind === 'rematch';
+      if (dealing) {
+        const game = dealer.snapshot().game;
+        if (!spare || spare.d !== cmd.d || cmd.d <= lastDeck) return fault('deck');
+        if ((cmd.kind === 'rematch' || game.button === null) && cmd.button !== spare.coin) return fault('button');
+        if (cmd.kind === 'deal' && !(cmd.clock - game.clockMs <= 30000)) return fault('clock');
+      }
+      if (!dealer.command(move.seat, cmd)) return fault('rules');
+      count = move.n;
+      if (dealing) takeDeck();
+      if (move.summary && move.summary !== summary()) return fault('step');
+      pay();
+      publish();
+      return true;
+    }
+
+    /* ----- meeting up ----- */
+
+    const hello = () => ({
+      t: 'hello', v: PROTOCOL, id: me.id, profile: mine,
+      game: dealer && dealer.snapshot().id, count, deck: deck && deck.d, spare: fingerprint(spare),
+    });
+
+    /* The table as a guest with no memory of it may see it: every card face down, to be turned
+       over again with proof. History crosses separately, without folded cards. */
+    function publicState() {
+      const state = JSON.parse(JSON.stringify(dealer.snapshot()));
+      state.logs = [[], [], []];
+      const h = state.game.hand;
+      if (h && deck && h.deckNo === deck.d) {
+        const down = (places) => places.map((place) => '?' + place);
+        h.holes = deck.holes.map(down);
+        h.board = down(deck.board.slice(0, h.board.length));
+        h.deck = h.deck.map((card, i) => '?' + i);
+      }
+      return state;
+    }
+
+    function refuse(c, why) {
+      c.send({ t: 'refused', why });
+      setTimeout(() => c.close(), 3000);
+    }
+
+    function onHello(c, msg) {
+      if (msg.v !== PROTOCOL) return refuse(c, 'version');
+      const player = Store.cleanPlayer(msg.profile, 'Guest');
+      const known = table.players[1];
+      const returning = msg.id === guestId || (known && sameName(known.name, player.name));
+      // Once a game is under way, or while someone is sitting, only that person may sit (again).
+      const taken = (dealer && !dealer.isOver()) || (channel && channel !== c && channel.alive);
+      if (taken && !returning) return refuse(c, 'full');
+      if (channel && channel !== c) channel.close();
+      channel = c;
+      guestId = msg.id;
+      if (sameName(player.name, table.players[0].name)) player.name = (player.name.slice(0, 14) + ' 2').trim();
+      if (dealer && returning) known.avatar = player.avatar; // keep the name the game started with
+      else table.players[1] = player;
+      table.status.connected = true;
+
+      talk = null; // a half-done shuffle starts again
+      if (spare && msg.spare !== fingerprint(spare)) spare = null;
+
+      const welcome = { t: 'welcome', players: table.players, setup: table.setup, history: sharedGames(table.players[0].name, table.players[1].name) };
+      let cannotPlay = false;
+      if (dealer) {
+        welcome.game = dealer.snapshot().id;
+        welcome.count = count;
+        const at = recent.findIndex((r) => r.n === msg.count && r.game === msg.game);
+        if (at >= 0) welcome.replay = recent.slice(at + 1).map((r) => r.msg);
+        else {
+          welcome.state = publicState();
+          const h = hand();
+          cannotPlay = !!h && Poker.handLive(dealer.snapshot().game) && msg.deck !== h.deckNo;
+        }
+      }
+      c.send(welcome);
+      if (deck) deck.sent = [];
+      if (dealer) dealer.hold(false);
+      pay();
+      publish();
+      // A new phone or a wiped one cannot open the hand in progress, so it gives that hand up.
+      if (cannotPlay) order(1, { kind: 'forfeit', game: welcome.game, hand: hand().no });
+      maybeShuffle().catch(garbled);
+    }
+
+    function onWelcome(msg) {
+      const players = msg.players.map((p, i) => Store.cleanPlayer(p, 'Player ' + (i + 1)));
+      if (table.players) table.players.splice(0, 2, ...players);
+      else table.players = players;
+      table.setup = cleanSetup(msg.setup);
+      channel.send({ t: 'sync', games: sharedGames(players[0].name, players[1].name) });
+      Store.saveGames(Array.isArray(msg.history) ? msg.history : [], { sync: true });
+      Store.write('lastTable', { code, at: Date.now() });
+      table.status.connected = true;
+      if (msg.game && dealer) {
+        // Our own record stands. Only catch up on what was missed, checking it as usual.
+        if (!Array.isArray(msg.replay)) return fault('step');
+        for (const sent of msg.replay) {
+          if (sent.t === 'halves') onHalves(sent);
+          else if (sent.t === 'do' && sent.move.n > count) follow(sent.move);
+          if (table.status.fault) return false;
+        }
+      } else if (msg.game) {
+        // Nothing of ours to go on (a new phone, or wiped): take the table as it stands.
+        makeDealer(msg.state);
+        count = msg.count;
+        deck = null;
+        spare = null;
+        lastDeck = (msg.state.game.hand && msg.state.game.hand.deckNo) || 0;
+      }
+      asks = {}; // anything not among those moves was never taken
+      if (deck) deck.sent = [];
+      if (dealer) dealer.hold(false);
+      pay();
+      publish();
+      return true;
+    }
+
+    function onStart(msg) {
+      if (dealer && dealer.snapshot().id === msg.id) return;
+      makeDealer(null, { id: String(msg.id), startedAt: int(msg.startedAt) });
+      count = 0;
+      deck = null;
+      lastDeck = 0;
+      asks = {};
+      dealer.hold(false);
+    }
+
+    function garbled(error) {
+      console.error(error);
+      fault('garbled');
+    }
+
+    function receive(c, msg) {
+      if (!msg || typeof msg.t !== 'string') return;
+      try {
+        if (hosting && msg.t === 'hello') { onHello(c, msg); return; }
+        if (c !== channel) return;
+        switch (msg.t) {
+          case 'halves': onHalves(msg); break;
+          case 'chat': ui.chat(other, String(msg.text).slice(0, 120)); break;
+          case 'stop':
+            if (!table.status.fault) {
+              table.status.fault = `The other side’s game stopped the table: ${(FAULTS[msg.why] || FAULTS.garbled).toLowerCase()}`;
+              if (dealer) dealer.hold(true);
+              ui.update();
+            }
+            break;
+          case 'bye':
+            if (hosting) {
+              if (table.players[1]) ui.notice(`${table.players[1].name} left the table`);
+              table.status.connected = false;
+              if (dealer) dealer.hold(true);
+              else table.players[1] = null;
+              ui.update();
+            } else {
+              table.status.closed = true;
+              Store.remove('lastTable');
+              link.close();
+              ui.update();
+            }
+            break;
+          case 'ask':
+            if (hosting && msg.cmd && GUEST_MAY.includes(msg.cmd.kind) && typeof msg.id === 'string') order(1, msg.cmd, msg.id);
+            break;
+          case 'sync': if (hosting && Array.isArray(msg.games)) Store.saveGames(msg.games, { sync: true }); break;
+          case 'deck2': if (hosting) onDeck2(msg); break;
+          case 'prove2': if (hosting) onProve2(msg).catch(garbled); break;
+          case 'welcome': if (!hosting) onWelcome(msg); break;
+          case 'refused': if (!hosting) { table.status.refused = String(msg.why); link.close(); ui.update(); } break;
+          case 'start': if (!hosting) onStart(msg); break;
+          case 'do': if (!hosting) follow(msg.move); break;
+          case 'no': if (!hosting) { delete asks[msg.ask]; ui.update(); } break;
+          case 'deck1': if (!hosting) onDeck1(msg).catch(garbled); break;
+          case 'prove1': if (!hosting) onProve1(msg).catch(garbled); break;
+          default:
+        }
+      } catch (e) { garbled(e); }
+    }
+
+    function lost() {
+      table.status.connected = false;
+      if (dealer) dealer.hold(true);
+      else ui.update();
+    }
+
+    function found() {
+      table.status.connected = true;
+      if (dealer) dealer.hold(false);
+      else ui.update();
+      maybeShuffle().catch(garbled);
+    }
+
+    const link = Net.open({
+      code,
+      role,
+      onStatus(kind) {
+        table.status.ready = kind === 'ready' || kind === 'nobody';
+        table.status.trouble = kind === 'ready' ? null : kind;
+        ui.update();
+      },
+      onPeer(c) {
+        c.onmessage = (msg) => receive(c, msg);
+        c.ondown = () => { if (c === channel) lost(); };
+        c.onup = () => { if (c === channel) found(); };
+        if (!hosting) {
+          // A new page at the host's end (first meeting, or after a reload): introduce ourselves.
+          if (channel) channel.close();
+          channel = c;
+          talk = null;
+          table.status.connected = false;
+          c.send(hello());
+        }
+      },
+    });
+
+    return Object.assign(table, {
+      packet() {
+        if (!dealer) return null;
+        const packet = dealer.packet(seat);
+        const h = packet.view.hand;
+        // No secret for this hand (the page lost it): the cards can never be turned up here.
+        packet.blind = !(deck && h && h.deckNo === deck.d);
+        return packet;
+      },
+      command(cmd) {
+        if (!dealer || !channel || !table.status.connected || table.status.fault) return;
+        if (hosting) { order(0, cmd); return; }
+        const id = Store.newId();
+        asks[id] = { ...cmd, game: dealer.snapshot().id, hand: dealer.snapshot().game.handNo };
+        persist();
+        channel.send({ t: 'ask', id, cmd: asks[id] });
+      },
+      chat(text) {
+        if (!channel || !table.status.connected) return;
+        channel.send({ t: 'chat', text });
+        ui.chat(seat, text);
+      },
+      start() {
+        if (dealer || !channel || !table.status.connected || !table.players[1]) return;
+        const born = { id: Store.newId(), startedAt: Date.now() };
+        makeDealer(null, born);
+        recent = [];
+        note(0, born.id, { t: 'start', ...born });
+        channel.send({ t: 'start', ...born });
+        dealer.hold(false);
+        order(0, { kind: 'deal' });
+      },
+      leave() {
+        if (channel) channel.send({ t: 'bye' });
+        if (!hosting) { Store.remove('lastTable'); if (table.status.fault || table.status.closed) Store.remove('seat'); }
+        if (dealer) dealer.destroy();
+        link.close();
+      },
+    });
+  }
+
+  const usable = (saved) => (saved && saved.v === PROTOCOL && saved.state ? saved : null);
+  const hostTable = ({ code, setup, me, saved, ui }) => onlineTable({ role: 'host', code, setup, me, saved: usable(saved), ui });
+
+  function guestTable({ code, me, ui }) {
+    const saved = usable(Store.read('seat', null));
+    return onlineTable({ role: 'guest', code, me, ui, saved: saved && saved.code === code ? saved : null });
+  }
+
+  root.Session = { localTable, hostTable, guestTable, PROTOCOL };
+})(window);
+</script>
+<script>
+/* Small shared helpers: elements, safe text, pop-ups and sounds. */
+(function (root) {
+  'use strict';
+
+  const $ = (selector, within = document) => within.querySelector(selector);
+  const $$ = (selector, within = document) => [...within.querySelectorAll(selector)];
+
+  // Names and chat come from the other player, so everything text goes through this.
+  const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  /* Only touch the page when something really changed, so animations do not restart. */
+  function setHTML(el, html) {
+    if (el.lastHTML !== html) { el.innerHTML = html; el.lastHTML = html; }
+  }
+
+  const face = (look, mood, size = '') => `<span class="face ${size}">${root.Avatar.render(look, mood)}</span>`;
+
+  function toast(text) {
+    const el = $('#toast');
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => el.classList.remove('show'), 2800);
+  }
+
+  /* modal({ title, body, actions: [{ label, kind, run }] }) - body is trusted HTML. */
+  function modal({ title, body = '', actions = [{ label: 'Close' }], wide = false }) {
+    const el = $('#modal');
+    el.innerHTML = `<div class="sheet ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+      <h2>${esc(title)}</h2><div class="sheet-body">${body}</div><div class="sheet-actions"></div></div>`;
+    const row = $('.sheet-actions', el);
+    for (const action of actions) {
+      const button = document.createElement('button');
+      button.className = 'btn ' + (action.kind || '');
+      button.textContent = action.label;
+      button.onclick = () => { if (!action.keepOpen) closeModal(); if (action.run) action.run(); };
+      row.append(button);
+    }
+    el.hidden = false;
+    return el;
+  }
+
+  function closeModal() {
+    const el = $('#modal');
+    el.hidden = true;
+    el.innerHTML = '';
+  }
+
+  const confirmBox = (title, text, label, run) => modal({
+    title, body: `<p>${esc(text)}</p>`,
+    actions: [{ label: 'Cancel' }, { label, kind: 'danger', run }],
+  });
+
+  /* ---------- sound ---------- */
+
+  let audio = null;
+  let muted = false;
+
+  function tone(freq, at, length, type, volume) {
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(volume, audio.currentTime + at);
+    gain.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + at + length);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(audio.currentTime + at);
+    osc.stop(audio.currentTime + at + length + 0.02);
+  }
+
+  const SOUNDS = {
+    card: () => { tone(320, 0, 0.05, 'triangle', 0.08); tone(180, 0.03, 0.06, 'triangle', 0.06); },
+    chip: () => { tone(2200, 0, 0.04, 'square', 0.025); tone(2900, 0.05, 0.05, 'square', 0.02); },
+    check: () => { tone(140, 0, 0.07, 'sine', 0.2); tone(140, 0.11, 0.07, 'sine', 0.2); },
+    fold: () => tone(110, 0, 0.12, 'sine', 0.12),
+    turn: () => { tone(660, 0, 0.12, 'sine', 0.09); tone(880, 0.12, 0.18, 'sine', 0.09); },
+    win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.09, 0.22, 'triangle', 0.08)),
+    ping: () => tone(990, 0, 0.15, 'sine', 0.07),
+  };
+
+  function sound(name) {
+    if (muted || !audio || audio.state !== 'running') return;
+    SOUNDS[name]();
+  }
+
+  // Browsers only allow sound after a click or key press.
+  function wakeAudio() {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === 'suspended') audio.resume();
+    } catch (e) { audio = null; }
+  }
+  document.addEventListener('pointerdown', wakeAudio);
+  document.addEventListener('keydown', wakeAudio);
+
+  root.UI = {
+    $, $$, esc, setHTML, face, toast, modal, closeModal, confirmBox, sound,
+    setMuted: (value) => { muted = value; },
+    isMuted: () => muted,
+  };
+})(window);
+</script>
+<script>
+/* The poker table: draws a state packet and turns clicks into commands. */
+(function (root) {
+  'use strict';
+
+  const { Poker, Store, UI, Net } = root;
+  const { $, $$, esc, setHTML, face, sound } = UI;
+
+  const SUIT = { s: '♠', h: '♥', d: '♦', c: '♣' };
+  const CARD = /^[2-9TJQKA][shdc]$/;
+  const QUICK = ['👍', '😂', '🤔', '😤', 'Nice hand', 'You bluffing?'];
+
+  function card(code, extra = '') {
+    if (!CARD.test(code || '')) return `<div class="card back ${extra}"></div>`;
+    const rank = code[0] === 'T' ? '10' : code[0];
+    return `<div class="card s-${code[1]} ${extra}"><b>${rank}</b><i>${SUIT[code[1]]}</i></div>`;
+  }
+
+  /* Updates a row of cards in place, so only a card that is really new plays the deal animation.
+     list: [{ key, html, mark }] */
+  function setCards(row, list) {
+    list.forEach(({ key, html, mark }, i) => {
+      let node = row.children[i];
+      if (!node || node.dataset.key !== key) {
+        const holder = document.createElement('template');
+        holder.innerHTML = html;
+        const fresh = holder.content.firstElementChild;
+        fresh.dataset.key = key;
+        fresh.dataset.base = fresh.className.trim();
+        if (node) row.replaceChild(fresh, node); else row.append(fresh);
+        node = fresh;
+      }
+      node.className = `${node.dataset.base} ${mark || ''}`;
+    });
+    while (row.children.length > list.length) row.lastElementChild.remove();
+  }
+
+  let s = null; // state of the table currently on screen
+
+  const freshState = (table, onLeave) => ({
+    table, onLeave, packet: null, peeked: '', turnShownAt: 0, actionKey: '', last: null,
+    chat: [], unread: 0, drawer: null, bubbles: [null, null], resultsFor: '', resultsTimer: null,
+    tick: setInterval(tick, 500),
+  });
+
+  const fmt = (n) => Store.money(n, s.packet.setup.type === 'cash' ? s.packet.setup.currency : '');
+  const bottomSeat = () => (s.table.mode === 'guest' ? 1 : 0);
+  const names = () => s.packet.players.map((p) => p.name);
+
+  function open(table, onLeave) {
+    close();
+    s = freshState(table, onLeave);
+    $('#t-board').textContent = '';
+    for (const el of $$('#screen-table .seat')) {
+      el.innerHTML = '<div class="hole"></div><div class="plate"><div class="who"><span class="avatar"></span><span class="button-chip">D</span></div><div class="info"><div class="name"></div><div class="stack"></div></div><div class="tag"></div></div><div class="holding"></div><div class="bubble"></div>';
+      el.lastHTML = null;
+    }
+    for (const el of $$('#screen-table .bet, #t-actions, #t-pot, #t-msg, #screen-table .avatar, #screen-table .hole')) el.lastHTML = null;
+    $('#t-drawer').hidden = true;
+    $('#screen-table').classList.remove('with-drawer');
+    $('#t-chat').hidden = table.mode === 'local';
+    $('#t-unread').textContent = '';
+  }
+
+  function close() {
+    if (!s) return;
+    clearInterval(s.tick);
+    clearTimeout(s.resultsTimer);
+    s = null;
+    document.title = 'Heads Up Hold’em';
+  }
+
+  /* Called whenever the game or the connection changes. */
+  function update() {
+    if (!s) return;
+    const packet = currentPacket();
+    if (!packet || !packet.view.hand) return;
+    s.packet = packet;
+    noises(packet);
+    draw();
+    maybeShowResults();
+  }
+
+  function currentPacket() {
+    const t = s.table;
+    if (t.mode !== 'local') return t.packet();
+    const hidden = t.packet(-1);
+    const actor = hidden.view.hand && hidden.view.hand.toAct;
+    return s.peeked === turnId(hidden) && actor !== null ? t.packet(actor) : hidden;
+  }
+
+  /* A rematch counts turns from the top again, so a peek has to name the game as well. */
+  const turnId = (packet) => `${packet.gameId}:${packet.view.seq}`;
+
+  function noises(packet) {
+    const h = packet.view.hand;
+    const before = s.last;
+    s.last = { no: h.no, board: h.board.length, actions: h.actions.length, street: h.street, toAct: h.toAct, game: packet.gameId };
+    if (!before) return;
+    if (before.no !== h.no || before.game !== packet.gameId || h.board.length > before.board) sound('card');
+    else if (h.actions.length > before.actions) {
+      const type = h.actions[h.actions.length - 1].type;
+      sound(type === 'fold' ? 'fold' : type === 'check' ? 'check' : 'chip');
+    }
+    const mine = bottomSeat();
+    if (h.street === 'done' && before.street !== 'done' && h.result.winner !== null && (s.table.mode === 'local' || h.result.winner === mine)) setTimeout(() => sound('win'), 250);
+    if (s.table.mode !== 'local' && h.toAct === mine && before.toAct !== mine) setTimeout(() => sound('turn'), 180);
+  }
+
+  /* ---------- drawing ---------- */
+
+  function mood(seat) {
+    const { view: g, over } = s.packet;
+    const h = g.hand;
+    if (over && over.winner !== null) return over.winner === seat ? 'happy' : 'sad';
+    if (h.runout) return 'shock';
+    if (h.street !== 'done' || h.result.winner === null) return undefined;
+    if (h.result.winner === seat) return 'happy';
+    return h.result.pot >= g.bb * 20 ? 'sad' : undefined;
+  }
+
+  function actionLabel(seat) {
+    const h = s.packet.view.hand;
+    if (h.folded === seat) return ['Fold', 'fold'];
+    if (h.street === 'done') return ['', ''];
+    if (s.packet.view.seats[seat].stack === 0) return ['All in', 'allin'];
+    const last = [...h.actions].reverse().find((a) => a.seat === seat && a.street === h.street);
+    if (!last) return h.street === 'preflop' ? [seat === h.button ? 'Small blind' : 'Big blind', 'blind'] : ['', ''];
+    const words = { check: 'Check', call: 'Call', bet: `Bet ${fmt(last.amount)}`, raise: `Raise ${fmt(last.amount)}` };
+    return [words[last.type] || '', last.type];
+  }
+
+  function winningCards() {
+    const h = s.packet.view.hand;
+    const r = h.result;
+    if (h.street !== 'done' || !r || r.type !== 'showdown' || r.winner === null) return null;
+    return new Set(r.hands[r.winner].cards);
+  }
+
+  function drawSeat(el, seat) {
+    const { view: g, players } = s.packet;
+    const h = g.hand;
+    const best = winningCards();
+    const mark = (code) => (best ? (best.has(code) ? 'hi' : 'dim') : '');
+    const holes = h.holes[seat];
+    const folded = h.folded === seat;
+    setCards($('.hole', el), (holes || [null, null]).map((c) => ({
+      key: `${h.no}:${c || 'back'}`, html: card(c), mark: folded ? 'mucked' : c ? mark(c) : '',
+    })));
+    setHTML($('.avatar', el), face(players[seat].avatar, mood(seat)));
+    $('.name', el).textContent = players[seat].name;
+    $('.stack', el).textContent = g.seats[seat].stack === 0 && h.street !== 'done' ? 'All in' : fmt(g.seats[seat].stack);
+    $('.button-chip', el).hidden = h.button !== seat;
+    const [label, kind] = actionLabel(seat);
+    const tag = $('.tag', el);
+    tag.textContent = label;
+    tag.className = 'tag ' + kind;
+    tag.hidden = !label;
+    el.classList.toggle('active', !s.packet.over && h.street !== 'done' && h.toAct === seat);
+    el.classList.toggle('winner', h.street === 'done' && h.result.winner === seat);
+    const showHolding = holes && !folded && (seat === bottomSeat() || s.table.mode === 'local' || h.revealed[seat]);
+    $('.holding', el).textContent = showHolding ? Poker.describeHolding(holes, h.board) : '';
+    const bubble = s.bubbles[seat];
+    const speech = $('.bubble', el);
+    speech.textContent = bubble ? bubble.text : '';
+    speech.hidden = !bubble;
+  }
+
+  function resultLine() {
+    const h = s.packet.view.hand;
+    if (h.runout) return 'All in!';
+    if (h.street !== 'done') return '';
+    const r = h.result;
+    const n = names();
+    if (r.type === 'fold') return `${n[r.winner]} takes ${fmt(r.pot)} — ${n[1 - r.winner]} folded`;
+    if (r.winner === null) return `Split pot — ${r.hands[0].name}`;
+    const kicker = r.hands[0].name === r.hands[1].name ? ', better kicker' : '';
+    return `${n[r.winner]} wins ${fmt(r.pot)} with ${r.hands[r.winner].name}${kicker}`;
+  }
+
+  function draw() {
+    const { view: g, setup } = s.packet;
+    const h = g.hand;
+    const me = bottomSeat();
+    drawSeat($('#screen-table .seat.me'), me);
+    drawSeat($('#screen-table .seat.top'), 1 - me);
+    for (const [selector, seat] of [['#screen-table .bet.me', me], ['#screen-table .bet.top', 1 - me]]) {
+      setHTML($(selector), h.bet[seat] > 0 ? `<span class="chip"></span>${esc(fmt(h.bet[seat]))}` : '');
+    }
+    const pot = h.street === 'done' ? h.result.pot : h.total[0] + h.total[1];
+    $('#t-pot').textContent = `Pot ${fmt(pot)}`;
+    const best = winningCards();
+    setCards($('#t-board'), [0, 1, 2, 3, 4].map((i) => {
+      const c = h.board[i];
+      return c
+        ? { key: `${h.no}:${c}`, html: card(c), mark: best ? (best.has(c) ? 'hi' : 'dim') : '' }
+        : { key: 'slot', html: '<div class="slot"></div>' };
+    }));
+    $('#t-msg').textContent = resultLine();
+    drawInfo();
+    drawActions();
+    if (s.drawer === 'hands') drawDrawer();
+    $('#t-banner').hidden = !(s.packet.endAfterHand && !s.packet.over);
+    const waiting = s.table.mode !== 'local' && h.toAct === me && h.street !== 'done';
+    document.title = waiting && document.hidden ? '🔔 Your turn!' : 'Heads Up Hold’em';
+    $('#screen-table').dataset.type = setup.type;
+  }
+
+  function drawInfo() {
+    const { view: g, setup } = s.packet;
+    const blinds = `${fmt(g.sb)}/${fmt(g.bb)}`;
+    let text = `Cash ${blinds} · Hand ${g.handNo}`;
+    if (setup.type === 'sng') {
+      const left = Math.max(0, s.packet.levelLeft);
+      const clock = left > 0 ? `up in ${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}` : 'up next hand';
+      text = `Sit & Go ${blinds} · ${clock} · Hand ${g.handNo}`;
+    }
+    $('#t-info').textContent = text;
+  }
+
+  /* ---------- the buttons under the table ---------- */
+
+  function connectionMessage() {
+    const { table } = s;
+    if (table.mode === 'local') return '';
+    const other = s.packet.players[1 - table.seat].name;
+    if (table.mode === 'host') return table.status.connected ? '' : `Waiting for ${other} to reconnect… (code ${table.code})`;
+    if (table.status.closed) return `${other} closed the table.`;
+    return table.status.connected ? '' : 'Connection lost — reconnecting…';
+  }
+
+  function drawActions() {
+    const el = $('#t-actions');
+    const { view: g, over } = s.packet;
+    const h = g.hand;
+    const local = s.table.mode === 'local';
+    const me = bottomSeat();
+    const down = connectionMessage();
+    const { fault, shuffling } = s.table.status;
+    // Online, a card stays face down here until the other side's key for it has arrived.
+    const turning = h.street === 'showdown'
+      || (!local && !s.packet.blind && h.street !== 'done' && (h.holes[me] || []).concat(h.board).some(Poker.hidden));
+    let key;
+    let html;
+    let bind = null;
+
+    if (fault) {
+      key = 'fault:' + fault;
+      html = `<div class="status bad">${esc(fault)} The hand is stopped.</div><div class="row"><button class="btn primary" data-do="leave">Leave table</button></div>`;
+    } else if (down) {
+      key = 'down:' + down;
+      html = `<div class="status">${esc(down)}</div>`;
+    } else if (over) {
+      key = 'over:' + s.packet.gameId;
+      html = `<div class="row"><button class="btn primary" data-do="rematch">${s.packet.setup.type === 'sng' ? 'Rematch' : 'New session'}</button><button class="btn" data-do="results">Results</button><button class="btn" data-do="leave">Leave table</button></div>`;
+    } else if (h.runout) {
+      key = 'runout:' + g.seq;
+      html = '<div class="status">Dealing it out…</div>';
+    } else if (turning) {
+      key = 'turning:' + g.seq;
+      html = '<div class="status">Turning the cards over…</div>';
+    } else if (h.street !== 'done' && (local || h.toAct === me)) {
+      const actor = h.toAct;
+      key = `turn:${turnId(s.packet)}:${s.peeked === turnId(s.packet)}`;
+      html = turnControls(actor);
+      bind = () => bindTurn(actor);
+      if (!s.actionKey.startsWith(`turn:${turnId(s.packet)}:`)) s.turnShownAt = Date.now();
+    } else if (h.street !== 'done') {
+      key = 'wait:' + g.seq;
+      html = `<div class="status">Waiting for ${esc(names()[h.toAct])}…</div>`;
+    } else {
+      key = `done:${s.packet.gameId}:${g.seq}:${g.seats.map((x) => x.stack)}:${h.revealed}:${shuffling}`;
+      html = betweenHands();
+    }
+
+    if (key !== s.actionKey) {
+      s.actionKey = key;
+      el.innerHTML = html;
+      for (const button of $$('[data-do]', el)) button.onclick = () => act(button.dataset.do, Number(button.dataset.seat ?? me), button);
+      if (bind) bind();
+    }
+    countdown();
+  }
+
+  function raiseDefault(legal) {
+    const { view: g } = s.packet;
+    const h = g.hand;
+    const pot = h.total[0] + h.total[1];
+    let to = h.street === 'preflop' && h.currentBet <= g.bb ? g.bb * 3 : h.currentBet === 0 ? Math.round(pot / 2) : legal.raise.min;
+    return Math.min(legal.raise.max, Math.max(legal.raise.min, to));
+  }
+
+  function presets(legal, actor) {
+    const { view: g } = s.packet;
+    const h = g.hand;
+    const pot = h.total[0] + h.total[1];
+    const toCall = h.currentBet - h.bet[actor];
+    const potTo = (f) => h.currentBet + Math.round((pot + toCall) * f);
+    const list = h.street === 'preflop'
+      ? [['Min', legal.raise.min], ['2.5×', Math.round(g.bb * 2.5)], ['3×', g.bb * 3], ['Pot', potTo(1)]]
+      : [['Min', legal.raise.min], ['⅓ pot', potTo(1 / 3)], ['½ pot', potTo(0.5)], ['¾ pot', potTo(0.75)], ['Pot', potTo(1)]];
+    return list.filter(([label, v]) => label === 'Min' || (v > legal.raise.min && v < legal.raise.max)).concat([['All in', legal.raise.max]]);
+  }
+
+  function turnControls(actor) {
+    const { view: g, setup } = s.packet;
+    const h = g.hand;
+    const local = s.table.mode === 'local';
+    const legal = Poker.legalActions(g, actor);
+    const unit = setup.type === 'cash' && setup.currency ? 100 : 1;
+    const peeking = s.peeked === turnId(s.packet);
+    let html = '';
+    if (local) {
+      html += `<div class="row peek"><strong>${esc(names()[actor])}’s turn</strong><button class="btn small" data-do="peek">${peeking ? 'Hide my cards' : '👁 Peek at my cards'}</button></div>`;
+    }
+    if (legal.raise) {
+      const value = raiseDefault(legal);
+      html += '<div class="sizing"><div class="presets">'
+        + presets(legal, actor).map(([label, v]) => `<button class="chip-btn" data-size="${v}">${label}</button>`).join('')
+        + `</div><div class="slider"><input type="range" id="r-slide" min="${legal.raise.min}" max="${legal.raise.max}" step="1" value="${value}" aria-label="Raise size">`
+        + `<input type="number" id="r-num" inputmode="decimal" step="${unit === 100 ? '0.01' : '1'}" value="${value / unit}" aria-label="Raise to"></div></div>`;
+    }
+    html += '<div class="row moves">';
+    if (legal.fold) html += `<button class="btn move fold" data-do="fold" data-seat="${actor}">Fold</button>`;
+    if (legal.check) html += `<button class="btn move call" data-do="check" data-seat="${actor}">Check</button>`;
+    if (legal.call) html += `<button class="btn move call" data-do="call" data-seat="${actor}">${legal.call === g.seats[actor].stack ? 'Call all in' : 'Call'} ${esc(fmt(legal.call))}</button>`;
+    if (legal.raise) html += `<button class="btn move raise" data-do="raise" data-seat="${actor}" id="r-go"></button>`;
+    return html + '</div>';
+  }
+
+  function bindTurn(actor) {
+    const { view: g, setup } = s.packet;
+    const legal = Poker.legalActions(g, actor);
+    if (!legal.raise) return;
+    const unit = setup.type === 'cash' && setup.currency ? 100 : 1;
+    const slide = $('#r-slide');
+    const num = $('#r-num');
+    const go = $('#r-go');
+    const clamp = (v) => Math.min(legal.raise.max, Math.max(legal.raise.min, Math.round(v) || legal.raise.min));
+    const show = (value, from) => {
+      if (from !== slide) slide.value = value;
+      if (from !== num) num.value = value / unit;
+      const word = value === legal.raise.max ? 'All in' : g.hand.currentBet === 0 ? 'Bet' : 'Raise to';
+      go.textContent = `${word} ${fmt(value)}`;
+      go.dataset.amount = value;
+    };
+    slide.oninput = () => {
+      // Drag in small-blind steps, but keep both ends exact.
+      const raw = Number(slide.value);
+      const step = g.sb || 1;
+      show(raw >= legal.raise.max ? legal.raise.max : clamp(Math.round(raw / step) * step), slide);
+    };
+    num.oninput = () => { if (num.value !== '') show(clamp(Number(num.value) * unit), num); };
+    num.onchange = () => show(clamp(Number(num.value) * unit));
+    num.onkeydown = (e) => { if (e.key === 'Enter') { show(clamp(Number(num.value) * unit)); go.click(); } };
+    for (const button of $$('#t-actions [data-size]')) button.onclick = () => show(clamp(Number(button.dataset.size)));
+    show(Number(slide.value));
+  }
+
+  function betweenHands() {
+    const { view: g, setup } = s.packet;
+    const h = g.hand;
+    const local = s.table.mode === 'local';
+    const me = bottomSeat();
+    const n = names();
+    const buttons = [];
+    for (const seat of local ? [0, 1] : [me]) {
+      if (h.result.type === 'fold' && !h.revealed[seat]) {
+        buttons.push(`<button class="btn" data-do="show" data-seat="${seat}">${local ? `Show ${esc(n[seat])}’s cards` : 'Show my cards'}</button>`);
+      }
+      const add = Poker.topUpAmount(g, seat);
+      if (add > 0) {
+        const bust = g.seats[seat].stack === 0;
+        const word = bust ? 'Rebuy' : 'Top up';
+        buttons.push(`<button class="btn ${bust ? 'primary' : ''}" data-do="topup" data-seat="${seat}">${word}${local ? ' ' + esc(n[seat]) : ''} ${esc(fmt(add))}</button>`);
+      }
+    }
+    const bust = g.seats.findIndex((x) => x.stack === 0);
+    let note = '';
+    if (bust >= 0 && setup.type === 'cash') {
+      note = !local && bust === me ? 'You’re out of chips.' : `${n[bust]} is out of chips.`;
+      buttons.push('<button class="btn" data-do="end">Cash out</button>');
+    } else if (bust < 0) {
+      buttons.push(s.table.status.shuffling
+        ? '<button class="btn primary" disabled>Shuffling…</button>'
+        : '<button class="btn primary" data-do="deal">Deal now</button>');
+    }
+    return `<div class="status">${esc(note)}<span id="t-count"></span></div><div class="row">${buttons.join('')}</div>`;
+  }
+
+  function countdown() {
+    const el = $('#t-count');
+    if (!el) return;
+    const left = s.packet.nextDealIn || 0;
+    el.textContent = left > 0 ? `Next hand in ${Math.ceil(left / 1000)}` : '';
+  }
+
+  function act(what, seat, button) {
+    const { table, packet } = s;
+    const seq = packet.view.seq;
+    if (what === 'peek') {
+      s.peeked = s.peeked === turnId(packet) ? '' : turnId(packet);
+      update();
+      return;
+    }
+    if (what === 'leave') return askLeave();
+    if (what === 'results') return showResults();
+    let cmd;
+    if (['fold', 'check', 'call', 'raise'].includes(what)) {
+      // On one screen the next player's buttons land where the last tap was: ignore a double tap.
+      if (table.mode === 'local' && Date.now() - s.turnShownAt < 350) return;
+      cmd = { kind: 'act', seq, type: what, amount: Number(button.dataset.amount || 0) };
+      for (const b of $$('#t-actions .move')) b.disabled = true; // no double clicks
+      setTimeout(() => { for (const b of $$('#t-actions .move')) b.disabled = false; }, 1500);
+    } else cmd = { kind: what };
+    table.command(cmd, seat);
+  }
+
+  function tick() {
+    if (!s || !s.packet) return;
+    s.packet = currentPacket() || s.packet; // countdowns are live
+    drawInfo();
+    countdown();
+    let changed = false;
+    s.bubbles.forEach((b, i) => { if (b && b.until < Date.now()) { s.bubbles[i] = null; changed = true; } });
+    if (changed) draw();
+  }
+
+  /* ---------- results, menu, drawer ---------- */
+
+  function maybeShowResults() {
+    const { over, gameId } = s.packet;
+    if (!over) {
+      if (s.resultsFor && s.resultsFor !== gameId) { s.resultsFor = ''; UI.closeModal(); }
+      return;
+    }
+    if (s.resultsFor === gameId) return;
+    s.resultsFor = gameId;
+    // Let the last hand sink in first.
+    s.resultsTimer = setTimeout(() => { if (s && s.packet.over) { showResults(); sound('win'); } }, 2600);
+  }
+
+  function showResults() {
+    const { over, players, setup } = s.packet;
+    const column = (i) => {
+      const r = over.results[i];
+      const m = (v) => Store.money(v, setup.currency);
+      let money = '';
+      if (setup.type === 'cash') {
+        money = `<b class="${r.net > 0 ? 'up' : r.net < 0 ? 'down' : ''}">${esc(Store.signed(r.net, setup.currency))}</b><small>in ${esc(m(r.buyIn))} · out ${esc(m(r.cashOut))}</small>`;
+      } else if (setup.stake) money = `<b class="${r.net > 0 ? 'up' : 'down'}">${esc(Store.signed(r.net, setup.currency))}</b>`;
+      else money = `<b>${over.winner === i ? 'Champion' : 'Runner-up'}</b>`;
+      return `<div>${face(players[i].avatar, over.winner === null ? undefined : over.winner === i ? 'happy' : 'sad', 'big')}<strong>${esc(players[i].name)}</strong>${money}<small>${over.handsWon[i]} hands won</small></div>`;
+    };
+    const big = Store.money(over.biggestPot, setup.type === 'cash' ? setup.currency : '');
+    UI.modal({
+      title: over.winner === null ? 'All square!' : `${players[over.winner].name} wins!`,
+      body: `<div class="versus">${column(0)}${column(1)}</div><p class="muted">${over.hands} hands · biggest pot ${esc(big)}. Saved to your games.</p>`,
+      actions: [
+        { label: 'Close' },
+        { label: setup.type === 'sng' ? 'Rematch' : 'New session', kind: 'primary', run: () => s && s.table.command({ kind: 'rematch' }, 0) },
+      ],
+    });
+  }
+
+  function askLeave() {
+    const { table, packet } = s;
+    const text = packet.over ? 'Head back to the start screen?'
+      : table.mode === 'guest' ? 'You can rejoin with the same code while the table stays open.'
+        : 'The game is saved. You can pick it up again from the start screen.';
+    UI.confirmBox('Leave the table?', text, 'Leave', () => s && s.onLeave());
+  }
+
+  function menu() {
+    if (!s || !s.packet) return;
+    const { table, packet } = s;
+    const items = [
+      ['sound', UI.isMuted() ? 'Sound: off' : 'Sound: on'],
+      ['deck', document.body.classList.contains('four-colour') ? 'Four-colour cards: on' : 'Four-colour cards: off'],
+    ];
+    if (table.mode === 'host') items.push(['invite', `Invite (code ${Net.showCode(table.code)})`]);
+    if (!packet.over && !table.status.fault) {
+      if (packet.setup.type === 'cash') items.push(['end', packet.endAfterHand ? 'Keep playing' : 'Cash out and finish']);
+      else items.push(['concede', 'Concede this Sit & Go']);
+    }
+    items.push(['leave', 'Leave table']);
+    const el = UI.modal({ title: 'Table', body: `<div class="stacked">${items.map(([id, label]) => `<button class="btn" data-menu="${id}">${esc(label)}</button>`).join('')}</div>` });
+    for (const button of $$('[data-menu]', el)) {
+      button.onclick = () => {
+        const id = button.dataset.menu;
+        UI.closeModal();
+        if (id === 'sound') root.App.toggleSound();
+        else if (id === 'deck') root.App.toggleDeck();
+        else if (id === 'invite') root.App.copyInvite(table.code);
+        else if (id === 'end') table.command({ kind: 'end' }, 0);
+        else if (id === 'concede') {
+          if (table.mode === 'local') {
+            UI.modal({ title: 'Who is giving up?', actions: [{ label: 'Cancel' }, ...packet.players.map((p, i) => ({ label: p.name, kind: 'danger', run: () => table.command({ kind: 'concede' }, i) }))] });
+          } else UI.confirmBox('Concede?', 'This Sit & Go goes down as a loss for you.', 'Concede', () => table.command({ kind: 'concede' }, table.seat));
+        } else if (id === 'leave') askLeave();
+      };
+    }
+  }
+
+  function handLine(h, players, m) {
+    const n = players.map((p) => p.name);
+    const folded = h.actions.find((a) => a.type === 'fold');
+    const head = h.winner === null ? 'Split pot' : `${n[h.winner]} won ${m(h.pot)}`;
+    const how = h.ended === 'showdown'
+      ? (h.names[h.winner ?? 0] || '')
+      : folded ? `${n[folded.seat]} folded ${folded.street === 'preflop' ? 'before the flop' : 'on the ' + folded.street}` : '';
+    const shown = [0, 1].filter((i) => h.holes[i]).map((i) => `<span>${esc(n[i])} ${h.holes[i].map((c) => card(c, 'mini')).join('')}</span>`).join('');
+    return `<li><div><em>#${h.n}</em> <b>${esc(head)}</b></div><div class="muted">${esc(how)}</div>`
+      + (h.board.length ? `<div class="cards">${h.board.map((c) => card(c, 'mini')).join('')}</div>` : '')
+      + (shown ? `<div class="cards shown">${shown}</div>` : '') + '</li>';
+  }
+
+  function drawDrawer() {
+    const el = $('#t-drawer');
+    el.hidden = !s.drawer;
+    $('#screen-table').classList.toggle('with-drawer', !!s.drawer); // keeps the buttons in reach
+    if (!s.drawer) return;
+    if (s.drawer === 'hands') {
+      const record = Store.games().find((x) => x.id === s.packet.gameId);
+      const m = (v) => fmt(v);
+      const list = record ? record.log.slice(-40).reverse().map((h) => handLine(h, record.players, m)).join('') : '';
+      const key = `hands:${record ? record.id + record.updatedAt : ''}`;
+      if (el.dataset.key === key) return;
+      el.dataset.key = key;
+      el.innerHTML = `<header><h3>Hands</h3><button class="icon" data-close>✕</button></header><ul class="hands">${list || '<li class="muted">No hands finished yet.</li>'}</ul>`;
+    } else {
+      el.dataset.key = 'chat';
+      const n = names();
+      el.innerHTML = `<header><h3>Chat</h3><button class="icon" data-close>✕</button></header>
+        <ul class="chat">${s.chat.map((c) => `<li><b>${esc(n[c.seat])}</b> ${esc(c.text)}</li>`).join('') || '<li class="muted">Say something.</li>'}</ul>
+        <div class="quick">${QUICK.map((q) => `<button class="chip-btn">${q}</button>`).join('')}</div>
+        <form><input maxlength="120" placeholder="Message…" aria-label="Message"><button class="btn small">Send</button></form>`;
+      const box = $('.chat', el);
+      box.scrollTop = box.scrollHeight;
+      for (const b of $$('.quick button', el)) b.onclick = () => s.table.chat(b.textContent);
+      $('form', el).onsubmit = (e) => {
+        e.preventDefault();
+        const input = $('input', el);
+        if (input.value.trim()) s.table.chat(input.value.trim());
+        const next = $('#t-drawer input');
+        if (next) next.focus();
+      };
+    }
+    $('[data-close]', el).onclick = () => { s.drawer = null; drawDrawer(); };
+  }
+
+  function toggleDrawer(which) {
+    if (!s || !s.packet) return;
+    s.drawer = s.drawer === which ? null : which;
+    $('#t-drawer').dataset.key = '';
+    if (s.drawer === 'chat') { s.unread = 0; $('#t-unread').textContent = ''; }
+    drawDrawer();
+  }
+
+  function say(seat, text) {
+    if (!s) return;
+    s.chat.push({ seat, text });
+    if (s.chat.length > 100) s.chat.shift();
+    s.bubbles[seat] = { text: text.length > 40 ? text.slice(0, 39) + '…' : text, until: Date.now() + 3500 };
+    if (s.drawer === 'chat') {
+      const typing = $('#t-drawer input');
+      const draft = typing ? typing.value : '';
+      const focused = typing && document.activeElement === typing;
+      drawDrawer();
+      $('#t-drawer input').value = draft;
+      if (focused) $('#t-drawer input').focus();
+    } else if (seat !== s.table.seat) {
+      s.unread += 1;
+      $('#t-unread').textContent = s.unread;
+      sound('ping');
+    }
+    if (s.packet) draw();
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (!s || $('#screen-table').hidden || !$('#modal').hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target.tagName === 'INPUT') return;
+    const key = e.key.toLowerCase();
+    const what = key === 'f' ? '.fold' : key === 'c' ? '.call' : key === 'r' ? '.raise' : null;
+    const button = what && $(`#t-actions .move${what}`);
+    if (button && !button.disabled) button.click();
+  });
+
+  root.TableView = { open, close, update, say, menu, toggleDrawer, handLine };
+})(window);
+</script>
+<script>
+/* Screens: start page, look editor, table setup, lobby and the record of games. */
+(function (root) {
+  'use strict';
+
+  const { Store, UI, Avatar, Session, Net, TableView } = root;
+  const { $, $$, esc, face, toast } = UI;
+
+  const prefs = Object.assign(
+    { muted: false, fourColour: false, type: 'cash', currency: '£', blinds: 1, buyIn: 100, stack: 1500, minutes: 5, stake: 10 },
+    Store.read('prefs', {}),
+  );
+  const savePrefs = () => Store.write('prefs', prefs);
+
+  const players = { me: Store.profile('me'), mate: Store.profile('mate') };
+  const saveProfile = (key) => Store.saveProfile(key, players[key]);
+
+  let table = null;
+  let setupMode = 'host';
+
+  /* A phone that dozes off drops out of the game, so hold the screen awake at the table. */
+  let wake = null;
+  let wantAwake = false;
+  let asking = false;
+  async function keepAwake(on) {
+    wantAwake = on;
+    if (!on) {
+      if (wake) wake.release().catch(() => {});
+      wake = null;
+      return;
+    }
+    if (wake || asking || !navigator.wakeLock || document.visibilityState !== 'visible') return;
+    asking = true;
+    try {
+      const lock = await navigator.wakeLock.request('screen');
+      if (!wantAwake) lock.release().catch(() => {});
+      else {
+        wake = lock;
+        lock.addEventListener('release', () => { if (wake === lock) wake = null; });
+      }
+    } catch (e) { /* low battery, or not allowed: the screen just sleeps */ }
+    asking = false;
+  }
+
+  function show(name) {
+    for (const screen of $$('.screen')) screen.hidden = screen.id !== 'screen-' + name;
+    document.body.dataset.screen = name;
+    keepAwake(name === 'table' || name === 'lobby');
+    window.scrollTo(0, 0);
+  }
+
+  const screenName = () => document.body.dataset.screen;
+
+  /* ---------- start page ---------- */
+
+  function home() {
+    show('home');
+    $('#h-name').value = players.me.name;
+    $('#h-face').innerHTML = face(players.me.avatar, undefined, 'big');
+    drawResume();
+  }
+
+  function needName(key, input) {
+    if (players[key].name) return false;
+    toast('Type a name first');
+    $(input).focus();
+    return true;
+  }
+
+  function unfinished() {
+    const saved = Store.read('resume', null);
+    const usable = saved && saved.players && saved.players[1] && (saved.mode === 'local' || saved.v === Session.PROTOCOL);
+    return usable ? saved : null;
+  }
+
+  const oneLine = (code) => Net.showCode(code).replace('-', '\u2011'); // don't wrap in the middle
+
+  function drawResume() {
+    const box = $('#h-resume');
+    const saved = unfinished();
+    const last = Store.read('lastTable', null);
+    box.innerHTML = '';
+    const banner = (text, label, run, drop) => {
+      const el = document.createElement('div');
+      el.className = 'banner';
+      el.innerHTML = `<span>${esc(text)}</span><button class="btn small primary">${esc(label)}</button><button class="icon" title="Forget it">✕</button>`;
+      $('.btn', el).onclick = run;
+      $('.icon', el).onclick = drop;
+      box.append(el);
+    };
+    if (saved) {
+      const kind = saved.setup.type === 'sng' ? 'Sit & Go' : 'cash game';
+      const who = saved.mode === 'local' ? `${saved.players[0].name} v ${saved.players[1].name}, same screen` : `${saved.players[1].name}, code ${oneLine(saved.code)}`;
+      banner(`Unfinished ${kind}: ${who}`, 'Resume', () => resume(saved), () => UI.confirmBox('Forget this game?', 'The hands already played stay in your games.', 'Forget', () => { Store.remove('resume'); drawResume(); }));
+    }
+    if (last && last.code.length === Net.CODE_LENGTH && Date.now() - last.at < 24 * 3600 * 1000) {
+      banner(`You were at table ${oneLine(last.code)}`, 'Rejoin', () => { if (!needName('me', '#h-name')) join(last.code); }, () => { Store.remove('lastTable'); drawResume(); });
+    }
+  }
+
+  /* ---------- connecting the table to the screens ---------- */
+
+  let generation = 0;
+
+  function seatAt(make) {
+    const mine = ++generation;
+    const hooks = {
+      update: () => { if (mine === generation) refresh(); },
+      chat: (seat, text) => { if (mine === generation) TableView.say(seat, text); },
+      notice: (text) => { if (mine === generation) toast(text); },
+    };
+    table = make(hooks);
+    return table;
+  }
+
+  function refresh() {
+    if (!table) return;
+    const packet = table.mode === 'local' ? table.packet(-1) : table.packet();
+    if (packet && packet.view.hand) {
+      if (screenName() !== 'table') {
+        UI.closeModal();
+        show('table');
+        TableView.open(table, leave);
+      }
+      TableView.update();
+    } else lobby();
+  }
+
+  function leave() {
+    generation++;
+    if (table) table.leave();
+    table = null;
+    TableView.close();
+    UI.closeModal();
+    home();
+  }
+
+  function join(code) {
+    const tidy = Net.tidyCode(code);
+    if (tidy.length !== Net.CODE_LENGTH) { toast(`A table code has ${Net.CODE_LENGTH} letters and numbers`); return; }
+    seatAt((ui) => Session.guestTable({ code: tidy, me: players.me, ui }));
+    lobby();
+  }
+
+  function resume(saved) {
+    if (saved.mode === 'local') {
+      seatAt((ui) => Session.localTable({ saved, ui }));
+      table.start();
+    } else {
+      seatAt((ui) => Session.hostTable({ code: saved.code, me: players.me, saved, ui }));
+      lobby();
+    }
+  }
+
+  /* ---------- lobby ---------- */
+
+  const describe = (setup) => {
+    if (setup.type === 'sng') {
+      const stake = setup.stake ? ` · ${Store.money(setup.stake, setup.currency)} each` : '';
+      return `Sit & Go · ${Store.money(setup.startStack, '')} chips · blinds up every ${setup.levelMs / 60000} min${stake}`;
+    }
+    const m = (v) => Store.money(v, setup.currency);
+    return `Cash game · blinds ${m(setup.sb)}/${m(setup.bb)} · buy-in ${m(setup.startStack)}`;
+  };
+
+  function contender(p, note) {
+    if (!p) return `<div class="empty"><span class="face big">?</span><strong>${esc(note)}</strong></div>`;
+    return `<div>${face(p.avatar, undefined, 'big')}<strong>${esc(p.name)}</strong></div>`;
+  }
+
+  function lobby() {
+    if (screenName() !== 'lobby') {
+      TableView.close();
+      UI.closeModal();
+      show('lobby');
+    }
+    const el = $('#l-body');
+    const t = table;
+    const { status } = t;
+    const stuck = status.fault ? status.fault
+      : status.trouble === 'unsupported' ? 'This browser can’t play online. Try a newer one.'
+        : status.trouble === 'offline' ? 'Can’t reach the internet. Retrying…'
+          : null;
+    let html;
+    if (t.mode === 'host') {
+      const other = t.players[1];
+      const started = !!t.packet();
+      const state = stuck || (!status.ready ? 'Opening your table…'
+        : status.shuffling ? 'Shuffling…'
+          : status.connected ? `${other.name} is here.`
+            : 'Waiting for your mate to join…');
+      const invite = sharing() ? 'Send invite' : linkable() ? 'Copy invite link' : 'Copy code';
+      html = `<p class="muted">Your mate types this code</p><div class="code">${esc(Net.showCode(t.code))}</div>
+        <button class="btn small" id="l-copy">${invite}</button>
+        <div class="versus">${contender(t.players[0])}<i>v</i>${contender(other, 'Waiting…')}</div>
+        <p class="status">${esc(state)}</p>
+        ${started ? '' : `<button class="btn primary big" id="l-start" ${status.connected ? '' : 'disabled'}>Deal the cards</button>`}
+        <p class="muted">${esc(describe(t.setup))}</p>
+        <p class="muted">Send it, then come back to this page. It has to stay open while you play.</p>`;
+    } else {
+      const state = status.refused === 'full' ? 'That table already has two players.'
+        : status.refused === 'version' ? 'You two have different versions of the game. Both reload the page.'
+          : status.closed ? 'The host closed the table.'
+            : stuck || (status.connected ? (t.players ? `You’re in. Waiting for ${t.players[0].name} to deal…` : 'Connected, sitting down…')
+              : status.trouble === 'nobody' ? 'Can’t find that table. Is your mate’s page open? Still trying…'
+                : 'Calling the table…');
+      html = `<p class="muted">Table</p><div class="code">${esc(Net.showCode(t.code))}</div>
+        <div class="versus">${contender(players.me)}<i>v</i>${contender(t.players && t.players[0], 'Host')}</div>
+        <p class="status">${esc(state)}</p>${t.setup ? `<p class="muted">${esc(describe(t.setup))}</p>` : ''}`;
+    }
+    UI.setHTML(el, html);
+    const copy = $('#l-copy');
+    if (copy) copy.onclick = () => copyInvite(t.code);
+    const start = $('#l-start');
+    if (start) start.onclick = () => t.start();
+  }
+
+  /* A link is only any use to your mate if the page is on the web: a file or this computer's own
+     address opens nothing on theirs, so then there is just the code to send. */
+  const linkable = () => location.protocol === 'https:' && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+
+  /* Phones have a share sheet that goes straight into whatever you chat on. */
+  const sharing = () => !!navigator.share && matchMedia('(pointer: coarse)').matches;
+
+  function copyInvite(code) {
+    const web = linkable();
+    const text = web ? `${location.origin}${location.pathname}#join=${code}` : Net.showCode(code);
+    const fallback = () => UI.modal({ title: 'Send this to your mate', body: `<p class="code small-code">${esc(text)}</p>` });
+    const copy = () => {
+      if (!navigator.clipboard) return fallback();
+      navigator.clipboard.writeText(text).then(() => toast('Copied'), fallback);
+    };
+    if (!sharing()) return copy();
+    navigator.share(web ? { title: 'Heads Up', text: 'Poker? Join my table:', url: text } : { text: `Heads Up table code: ${text}` })
+      .catch((e) => { if (e.name !== 'AbortError') copy(); });
+  }
+
+  /* ---------- new table ---------- */
+
+  const MONEY_BLINDS = [[5, 10], [10, 20], [25, 50], [50, 100], [100, 200], [200, 500]];
+  const CHIP_BLINDS = [[1, 2], [5, 10], [10, 20], [25, 50], [50, 100]];
+
+  const blindList = () => (prefs.currency ? MONEY_BLINDS : CHIP_BLINDS);
+
+  function options(select, list, value) {
+    select.innerHTML = list.map(([v, label]) => `<option value="${v}">${esc(label)}</option>`).join('');
+    select.value = String(value);
+    if (select.selectedIndex < 0) select.selectedIndex = 0;
+  }
+
+  function drawSetup() {
+    const m = (v) => Store.money(v, prefs.currency);
+    for (const button of $$('#s-type button')) button.classList.toggle('on', button.dataset.v === prefs.type);
+    $('#s-currency').value = prefs.currency;
+    const blinds = blindList();
+    options($('#s-blinds'), blinds.map(([sb, bb], i) => [i, `${m(sb)} / ${m(bb)}`]), Math.min(prefs.blinds, blinds.length - 1));
+    const bb = blinds[$('#s-blinds').value][1];
+    options($('#s-buyin'), [50, 100, 200].map((n) => [n, `${m(bb * n)} (${n} big blinds)`]), prefs.buyIn);
+    options($('#s-stack'), [1000, 1500, 3000, 5000].map((v) => [v, `${Store.money(v, '')} chips`]), prefs.stack);
+    options($('#s-level'), [2, 3, 5, 8, 10, 15].map((v) => [v, `${v} minutes`]), prefs.minutes);
+    $('#s-stake').value = prefs.stake;
+    $('#s-cash').hidden = prefs.type !== 'cash';
+    $('#s-sng').hidden = prefs.type !== 'sng';
+    $('#s-stake-row').hidden = !prefs.currency;
+    const local = setupMode === 'local';
+    $('#s-mate').hidden = !local;
+    $('#s-title').textContent = local ? 'Same screen' : 'Host a table';
+    $('#s-go').textContent = local ? 'Deal the cards' : 'Open the table';
+    if (local) {
+      $('#s-mate-name').value = players.mate.name;
+      $('#s-mate-face').innerHTML = face(players.mate.avatar, undefined, 'big');
+    }
+  }
+
+  function chosenSetup() {
+    if (prefs.type === 'sng') {
+      return {
+        type: 'sng', currency: prefs.currency, startStack: prefs.stack, levelMs: prefs.minutes * 60000,
+        stake: prefs.currency ? Math.max(0, Math.min(100000000, Math.round(prefs.stake * 100) || 0)) : 0,
+      };
+    }
+    const [sb, bb] = blindList()[$('#s-blinds').value];
+    return { type: 'cash', currency: prefs.currency, sb, bb, startStack: bb * Number($('#s-buyin').value) };
+  }
+
+  function setup(mode) {
+    if (needName('me', '#h-name')) return;
+    setupMode = mode;
+    show('setup');
+    drawSetup();
+  }
+
+  function startTable() {
+    const chosen = chosenSetup();
+    const begin = () => {
+      Store.remove('resume');
+      if (setupMode === 'local') {
+        const two = [Store.cleanPlayer(players.me), Store.cleanPlayer(players.mate)];
+        seatAt((ui) => Session.localTable({ setup: chosen, players: two, ui }));
+        table.start();
+      } else {
+        seatAt((ui) => Session.hostTable({ code: Net.newCode(), setup: chosen, me: players.me, ui }));
+        lobby();
+      }
+    };
+    if (setupMode === 'local') {
+      if (needName('mate', '#s-mate-name')) return;
+      if (players.mate.name.toLowerCase() === players.me.name.toLowerCase()) { toast('Use two different names'); return; }
+    }
+    if (unfinished()) UI.confirmBox('Start a new game?', 'You have an unfinished one. Starting fresh drops it, though its hands stay in your games.', 'Start new', begin);
+    else begin();
+  }
+
+  /* ---------- look editor ---------- */
+
+  const TABS = [
+    ['Face', ['face', 'skin']], ['Hair', ['hair', 'hairColor']], ['Eyes', ['eyes', 'eyeColor', 'brows']], ['Glasses', ['glasses']],
+    ['Nose & mouth', ['nose', 'mouth']], ['Beard', ['facial']], ['Hat', ['hat', 'hatColor']], ['Clothes', ['top', 'topColor']], ['Extras', ['extra', 'bg']],
+  ];
+  const TITLES = {
+    face: 'Face shape', skin: 'Skin', hair: 'Style', hairColor: 'Hair colour', eyes: 'Eye shape', eyeColor: 'Eye colour', brows: 'Eyebrows',
+    glasses: 'Glasses', nose: 'Nose', mouth: 'Mouth', facial: 'Facial hair', hat: 'Headwear', hatColor: 'Hat colour', top: 'Top',
+    topColor: 'Top colour', extra: 'Details', bg: 'Background',
+  };
+  const WORDS = {
+    side: 'side part', pony: 'ponytail', buzz: 'buzz cut', backcap: 'backwards cap', bigbeard: 'big beard', mono: 'monobrow',
+    soft: 'natural', tee: 'T-shirt', jersey: 'sports shirt', suit: 'suit and tie', shades: 'sunglasses', blush: 'rosy cheeks', bob: 'bob cut',
+  };
+  const label = (value) => { const w = WORDS[value] || value; return w[0].toUpperCase() + w.slice(1); };
+
+  const editor = { key: 'me', tab: 0, back: home };
+
+  function edit(key, back) {
+    Object.assign(editor, { key, back });
+    show('editor');
+    $('#e-title').textContent = key === 'me' ? 'Your look' : `${players.mate.name || 'Player 2'}’s look`;
+    drawEditor();
+  }
+
+  function drawEditor() {
+    const look = players[editor.key].avatar;
+    $('#e-preview').innerHTML = face(look, undefined, 'huge');
+    $('#e-moods').innerHTML = [['happy', 'Winning'], ['sad', 'Losing'], ['shock', 'All in']]
+      .map(([mood, text]) => `<figure>${face(look, mood)}<figcaption>${text}</figcaption></figure>`).join('');
+    $('#e-tabs').innerHTML = TABS.map(([name], i) => `<button class="${i === editor.tab ? 'on' : ''}" data-tab="${i}">${name}</button>`).join('');
+    $('#e-options').innerHTML = TABS[editor.tab][1].map((key) => {
+      const swatches = Avatar.SWATCHES[key];
+      const buttons = Avatar.OPTIONS[key].map((value) => {
+        const on = look[key] === value ? 'on' : '';
+        const inner = swatches ? `<span class="swatch" style="background:${swatches[value]}"></span>` : face({ ...look, [key]: value });
+        return `<button class="option ${swatches ? 'colour' : ''} ${on}" data-key="${key}" data-value="${value}" title="${label(value)}" aria-label="${TITLES[key]}: ${label(value)}" aria-pressed="${!!on}">${inner}${swatches ? '' : `<small>${label(value)}</small>`}</button>`;
+      }).join('');
+      return `<h3>${TITLES[key]}</h3><div class="grid">${buttons}</div>`;
+    }).join('');
+    for (const button of $$('#e-tabs button')) button.onclick = () => { editor.tab = Number(button.dataset.tab); drawEditor(); };
+    for (const button of $$('#e-options .option')) button.onclick = () => setLook({ ...look, [button.dataset.key]: button.dataset.value });
+  }
+
+  function setLook(look) {
+    players[editor.key].avatar = Avatar.clean(look);
+    saveProfile(editor.key);
+    drawEditor();
+  }
+
+  /* ---------- the record of games ---------- */
+
+  const when = (t) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) + ', ' + new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const tone = (n) => (n > 0 ? 'up' : n < 0 ? 'down' : '');
+
+  function scoreCard(pair) {
+    const [a, b] = pair.players;
+    const rows = [];
+    const row = (text, left, right) => rows.push(`<tr><td>${left}</td><th>${text}</th><td>${right}</td></tr>`);
+    const net = (v, currency) => `<b class="${tone(v)}">${esc(Store.signed(v, currency))}</b>`;
+    if (pair.sngPlayed) row('Sit & Gos won', pair.sngWins[0], pair.sngWins[1]);
+    for (const [currency, v] of Object.entries(pair.sng)) if (v[0] || v[1]) row(`Sit & Go money`, net(v[0], currency), net(v[1], currency));
+    for (const [currency, v] of Object.entries(pair.cash)) row(currency ? `Cash (${currency})` : 'Cash (chips)', net(v[0], currency), net(v[1], currency));
+    row('Hands won', pair.handsWon[0], pair.handsWon[1]);
+    const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    const played = [pair.cashSessions && count(pair.cashSessions, 'cash session'), `${count(pair.hands, 'hand')} played`].filter(Boolean).join(' · ');
+    return `<article class="score"><div class="versus">${contender(a)}<i>v</i>${contender(b)}</div><table>${rows.join('')}</table><p class="muted">${played}</p></article>`;
+  }
+
+  function gameRow(g) {
+    const m = (v) => Store.money(v, g.type === 'cash' ? g.currency : '');
+    const title = g.type === 'sng' ? 'Sit & Go' : `Cash ${m(g.stakes.sb)}/${m(g.stakes.bb)}`;
+    let outcome = 'Unfinished';
+    if (g.type === 'sng' && g.winner !== null) outcome = `${esc(g.players[g.winner].name)} won${g.stakes.stake ? ' ' + esc(Store.money(g.stakes.stake, g.currency)) : ''}`;
+    else if (g.type === 'cash') {
+      const lead = g.results[0].net >= g.results[1].net ? 0 : 1;
+      outcome = g.results[lead].net ? `${esc(g.players[lead].name)} <b class="up">${esc(Store.signed(g.results[lead].net, g.currency))}</b>` : 'All square';
+    }
+    return `<li><details data-id="${esc(g.id)}"><summary><span><b>${esc(title)}</b> ${esc(g.players[0].name)} v ${esc(g.players[1].name)}<small>${esc(when(g.startedAt))} · ${g.hands} hands</small></span><span class="outcome">${outcome}</span></summary><div class="detail"></div></details></li>`;
+  }
+
+  function history() {
+    show('history');
+    drawHistory();
+  }
+
+  function drawHistory() {
+    const all = Store.games();
+    const body = $('#y-body');
+    if (!all.length) {
+      body.innerHTML = '<p class="muted empty-note">No games yet. Play a hand and it shows up here.</p>';
+      return;
+    }
+    body.innerHTML = Store.scoreboard(all).map(scoreCard).join('') + `<ul class="games">${all.slice().reverse().map(gameRow).join('')}</ul>`;
+    for (const details of $$('details', body)) {
+      details.ontoggle = () => {
+        const box = $('.detail', details);
+        if (!details.open || box.childElementCount) return;
+        const g = Store.games().find((x) => x.id === details.dataset.id);
+        const m = (v) => Store.money(v, g.type === 'cash' ? g.currency : '');
+        box.innerHTML = `<ul class="hands">${g.log.slice().reverse().map((h) => TableView.handLine(h, g.players, m)).join('') || '<li class="muted">No hand detail kept.</li>'}</ul><button class="btn small danger">Delete this game</button>`;
+        $('button.danger', box).onclick = () => UI.confirmBox('Delete this game?', 'It comes off the score on this device.', 'Delete', () => { Store.deleteGame(g.id); drawHistory(); });
+      };
+    }
+  }
+
+  function backUp() {
+    const blob = new Blob([JSON.stringify({ app: 'headsup', version: 1, games: Store.games() })], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `heads-up-games-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+
+  async function restore(file) {
+    try {
+      const data = JSON.parse(await file.text());
+      if (data.app !== 'headsup' || !Array.isArray(data.games)) throw new Error('not ours');
+      const added = Store.saveGames(data.games);
+      toast(added ? `Added ${added} game${added === 1 ? '' : 's'}` : 'Those games were already here');
+      drawHistory();
+    } catch (e) {
+      toast('That file is not a Heads Up backup');
+    }
+  }
+
+  /* ---------- preferences ---------- */
+
+  function applyPrefs() {
+    UI.setMuted(prefs.muted);
+    document.body.classList.toggle('four-colour', prefs.fourColour);
+  }
+
+  root.App = {
+    toggleSound() { prefs.muted = !prefs.muted; savePrefs(); applyPrefs(); toast(prefs.muted ? 'Sound off' : 'Sound on'); },
+    toggleDeck() { prefs.fourColour = !prefs.fourColour; savePrefs(); applyPrefs(); },
+    copyInvite,
+  };
+
+  /* ---------- wiring ---------- */
+
+  $('#h-name').oninput = (e) => { players.me.name = e.target.value.trim() ? Store.cleanName(e.target.value) : ''; saveProfile('me'); };
+  $('#h-face').onclick = () => edit('me', home);
+  $('#h-look').onclick = () => edit('me', home);
+  $('#h-host').onclick = () => setup('host');
+  $('#h-local').onclick = () => setup('local');
+  $('#h-history').onclick = history;
+  $('#h-join').onsubmit = (e) => {
+    e.preventDefault();
+    if (!needName('me', '#h-name')) join($('#h-code').value);
+  };
+
+  $('#e-back').onclick = () => editor.back();
+  $('#e-done').onclick = () => editor.back();
+  $('#e-random').onclick = () => setLook(Avatar.random());
+
+  $('#s-back').onclick = home;
+  $('#s-mate-name').oninput = (e) => { players.mate.name = e.target.value.trim() ? Store.cleanName(e.target.value) : ''; saveProfile('mate'); };
+  $('#s-mate-face').onclick = () => edit('mate', () => { show('setup'); drawSetup(); });
+  $('#s-mate-look').onclick = () => edit('mate', () => { show('setup'); drawSetup(); });
+  for (const button of $$('#s-type button')) button.onclick = () => { prefs.type = button.dataset.v; savePrefs(); drawSetup(); };
+  for (const [id, key, asNumber] of [['#s-currency', 'currency', false], ['#s-blinds', 'blinds', true], ['#s-buyin', 'buyIn', true], ['#s-stack', 'stack', true], ['#s-level', 'minutes', true]]) {
+    $(id).onchange = (e) => { prefs[key] = asNumber ? Number(e.target.value) : e.target.value; savePrefs(); drawSetup(); };
+  }
+  $('#s-stake').oninput = (e) => { prefs.stake = Number(e.target.value); savePrefs(); };
+  $('#s-go').onclick = startTable;
+
+  $('#l-back').onclick = leave;
+  $('#t-menu').onclick = () => TableView.menu();
+  $('#t-hands').onclick = () => TableView.toggleDrawer('hands');
+  $('#t-chat').onclick = () => TableView.toggleDrawer('chat');
+
+  $('#y-back').onclick = home;
+  $('#y-export').onclick = backUp;
+  $('#y-import').onchange = (e) => { if (e.target.files[0]) restore(e.target.files[0]); e.target.value = ''; };
+
+  document.addEventListener('visibilitychange', () => { if (wantAwake) keepAwake(true); });
+
+  applyPrefs();
+  home();
+
+  const invited = /[#&]join=([A-Za-z0-9-]+)/.exec(location.hash);
+  if (invited) {
+    $('#h-code').value = Net.showCode(Net.tidyCode(invited[1]));
+    toast(players.me.name ? 'Press Join to sit down' : 'Type your name, then press Join');
+  }
+})(window);
+</script>
+</body>
+</html>
