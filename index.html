@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Heads Up">
 <meta name="format-detection" content="telephone=no">
 <meta name="referrer" content="no-referrer">
-<title>Heads Up Hold’em</title>
+<title>Heads Up Poker</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='82' font-size='90' text-anchor='middle' x='50' fill='%23e8b84b'%3E%E2%99%A0%3C/text%3E%3C/svg%3E">
 <style>
 :root {
@@ -162,6 +162,12 @@ label > input, label > select { color: var(--text); font-size: 1rem; }
 .tag.call, .tag.check { background: #1f5f88; }
 .tag.bet, .tag.raise, .tag.allin { background: #d59d2c; color: #1d1503; }
 .tag.blind { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+.plate { position: relative; }
+.clock { position: absolute; left: 18px; right: 18px; bottom: -5px; height: 6px; border-radius: 3px; background: #05090780; overflow: hidden; }
+.clock i { display: block; height: 100%; background: var(--gold); transition: width 0.25s linear; }
+.secs { position: absolute; right: -9px; top: -9px; min-width: 24px; padding: 0 5px; border-radius: 999px; background: var(--gold); color: #1d1503; font: 800 0.78rem/20px system-ui, sans-serif; text-align: center; font-variant-numeric: tabular-nums; }
+.seat.hurry .clock i { background: #ff6b5e; }
+.seat.hurry .secs { background: #ff6b5e; }
 .seat.active .plate { border-color: var(--gold); animation: glow 1.4s ease-in-out infinite alternate; }
 .seat.winner .plate { border-color: #63d692; box-shadow: 0 0 24px rgba(99, 214, 146, 0.65); }
 @keyframes glow { from { box-shadow: 0 0 4px rgba(232, 184, 75, 0.3); } to { box-shadow: 0 0 22px rgba(232, 184, 75, 0.85); } }
@@ -236,7 +242,8 @@ label > input, label > select { color: var(--text); font-size: 1rem; }
 .versus b { font-size: 1.35rem; }
 .versus small { color: var(--muted); font-size: 0.78rem; }
 
-#toast { position: fixed; left: 50%; bottom: 22px; z-index: 40; transform: translate(-50%, 16px); opacity: 0; pointer-events: none; background: #f4f1e6; color: #151a17; border-radius: 999px; padding: 9px 18px; font-weight: 600; white-space: nowrap; transition: opacity 0.2s, transform 0.2s; }
+/* At the top, clear of your buttons; long messages wrap on a phone. */
+#toast { position: fixed; left: 50%; top: calc(8px + env(safe-area-inset-top)); z-index: 40; transform: translate(-50%, -16px); opacity: 0; pointer-events: none; background: #f4f1e6; color: #151a17; border-radius: 22px; padding: 9px 18px; font-weight: 600; width: max-content; max-width: calc(100vw - 24px); text-align: center; transition: opacity 0.2s, transform 0.2s; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 /* ---------- record of games ---------- */
@@ -303,7 +310,7 @@ summary small { display: block; color: var(--muted); }
     <header class="hero">
       <div class="suits" aria-hidden="true">♠♥♦♣</div>
       <h1>Heads Up</h1>
-      <p class="muted">No-Limit Hold’em for two</p>
+      <p class="muted">Hold’em and Pot-Limit Omaha for two</p>
     </header>
     <div class="me-card">
       <button class="face-btn" id="h-face" aria-label="Change your look"></button>
@@ -358,6 +365,10 @@ summary small { display: block; color: var(--muted); }
         <button class="link" id="s-mate-look">Change their look</button>
       </div>
     </div>
+    <div class="segmented" id="s-game">
+      <button type="button" data-v="holdem">Hold’em</button>
+      <button type="button" data-v="omaha">Omaha (pot limit)</button>
+    </div>
     <div class="segmented" id="s-type">
       <button type="button" data-v="cash">Cash game</button>
       <button type="button" data-v="sng">Sit &amp; Go</button>
@@ -380,6 +391,8 @@ summary small { display: block; color: var(--muted); }
       <label>Blinds go up every <select id="s-level"></select></label>
       <label id="s-stake-row">Buy-in each (winner takes both) <input id="s-stake" type="number" min="0" step="1" inputmode="decimal"></label>
     </div>
+    <h3>Timers</h3>
+    <div class="group" id="s-timers"></div>
     <button class="btn primary big" id="s-go">Open the table</button>
     <p class="muted">The money is only a score kept between you two. Nothing is charged or sent.</p>
   </div>
@@ -434,7 +447,7 @@ summary small { display: block; color: var(--muted); }
 <div id="toast" role="status"></div>
 
 <script>
-/* Heads-up No-Limit Hold'em rules. No DOM, no network: runs in the browser and in Node tests.
+/* Heads-up rules: No-Limit Hold'em and Pot-Limit Omaha. No DOM, no network: runs in the browser and in Node tests.
    Money is always an integer (pennies for money games, plain chips otherwise). */
 (function (root, factory) {
   const api = factory();
@@ -551,15 +564,36 @@ summary small { display: block; color: var(--muted); }
     return { score: best, cards: bestCards, name: describeScore(best) };
   }
 
+  /* Omaha: exactly two of your own cards with exactly three from the board. */
+  function evaluateOmaha(hole, board) {
+    let best = -1;
+    let bestCards = null;
+    for (let a = 0; a < hole.length - 1; a++)
+      for (let b = a + 1; b < hole.length; b++)
+        for (let c = 0; c < board.length - 2; c++)
+          for (let d = c + 1; d < board.length - 1; d++)
+            for (let e = d + 1; e < board.length; e++) {
+              const five = [hole[a], hole[b], board[c], board[d], board[e]];
+              const score = eval5(five);
+              if (score > best) { best = score; bestCards = five; }
+            }
+    return { score: best, cards: bestCards, name: describeScore(best) };
+  }
+
+  /* Four cards in the hand means Omaha. */
+  const rate = (hole, board) => (hole.length === 4 ? evaluateOmaha(hole, board) : evaluate(hole.concat(board)));
+
   /* An online game deals cards face down, as '?<place in the deck>', until both sides agree to
      turn one over (see reveal). */
   const hidden = (card) => card[0] === '?';
 
   /* A label for what you hold right now, including before the flop. */
-  function describeHolding(hole, board) {
+  function describeHolding(hole, board = []) {
     if (!hole || hole.length < 2) return '';
-    const all = hole.concat(board || []);
+    const all = hole.concat(board);
     if (all.some(hidden)) return '';
+    // Before the flop an Omaha hand is too many things at once to name.
+    if (hole.length === 4) return board.length >= 3 ? evaluateOmaha(hole, board).name : '';
     if (all.length >= 5) return evaluate(all).name;
     const ranks = all.map(rankValue).sort((a, b) => b - a);
     return ranks[0] === ranks[1] ? `Pair of ${plural(ranks[0])}` : `${NAMES[ranks[0]]} high`;
@@ -572,6 +606,7 @@ summary small { display: block; color: var(--muted); }
     const [sb, bb] = sng ? SNG_LEVELS[0] : [cfg.sb, cfg.bb];
     return {
       type: cfg.type,
+      game: cfg.game === 'omaha' ? 'omaha' : 'holdem',
       sb,
       bb,
       startStack: cfg.startStack,
@@ -623,10 +658,10 @@ summary small { display: block; color: var(--muted); }
     const o = 1 - b;
     const deck = opts.deck ? opts.deck.slice() : shuffle(newDeck());
     const holes = [[], []];
-    holes[o].push(deck.pop());
-    holes[b].push(deck.pop());
-    holes[o].push(deck.pop());
-    holes[b].push(deck.pop());
+    for (let i = g.game === 'omaha' ? 4 : 2; i > 0; i--) {
+      holes[o].push(deck.pop());
+      holes[b].push(deck.pop());
+    }
 
     g.hand = {
       no: g.handNo,
@@ -731,7 +766,7 @@ summary small { display: block; color: var(--muted); }
     h.bet = [0, 0];
     // Cards still face down are on their way from the other side: settle() finishes the job.
     if (h.holes[0].concat(h.holes[1], h.board).some(hidden)) { h.street = 'showdown'; return; }
-    const hands = h.holes.map((hole) => evaluate(hole.concat(h.board)));
+    const hands = h.holes.map((hole) => rate(hole, h.board));
     const winner = hands[0].score > hands[1].score ? 0 : hands[1].score > hands[0].score ? 1 : null;
     const pot = h.total[0] + h.total[1];
     if (winner === null) {
@@ -788,7 +823,8 @@ summary small { display: block; color: var(--muted); }
   }
 
   /* What `seat` may do right now, or null if it is not their turn.
-     raise.min / raise.max are "raise to" totals for this street. */
+     raise.min / raise.max are "raise to" totals for this street, and raise.allIn is the total
+     that would put every chip in: pot limit can stop `max` short of it. */
   function legalActions(g, seat) {
     const h = g.hand;
     if (!h || h.street === 'done' || h.toAct !== seat) return null;
@@ -801,8 +837,10 @@ summary small { display: block; color: var(--muted); }
       raise: null,
     };
     if (g.seats[1 - seat].stack > 0 && stack > toCall) {
-      const max = h.bet[seat] + stack;
-      out.raise = { min: Math.min(h.currentBet + h.minRaise, max), max };
+      const allIn = h.bet[seat] + stack;
+      // Pot limit: you may raise by no more than the pot will hold once you have called.
+      const max = g.game === 'omaha' ? Math.min(allIn, h.currentBet + h.total[0] + h.total[1] + toCall) : allIn;
+      out.raise = { min: Math.min(h.currentBet + h.minRaise, max), max, allIn };
     }
     return out;
   }
@@ -893,7 +931,7 @@ summary small { display: block; color: var(--muted); }
   return {
     RANKS, SUITS, SNG_LEVELS,
     randInt, newDeck, shuffle,
-    eval5, evaluate, describeScore, describeHolding,
+    eval5, evaluate, evaluateOmaha, describeScore, describeHolding,
     createGame, startHand, canDeal, handLive, legalActions, applyAction, dealNext, hidden, reveal, settle, forfeit,
     showCards, topUpAmount, topUp, sngWinner, viewFor, tickClock,
   };
@@ -1679,6 +1717,7 @@ summary small { display: block; color: var(--muted); }
     return {
       id: g.id.slice(0, 32),
       type: g.type === 'sng' ? 'sng' : 'cash',
+      game: g.game === 'omaha' ? 'omaha' : 'holdem',
       currency: CURRENCIES.includes(g.currency) ? g.currency : '',
       startedAt: int(g.startedAt),
       updatedAt: int(g.updatedAt),
@@ -1711,7 +1750,8 @@ summary small { display: block; color: var(--muted); }
   function merge(mine, incoming, sync) {
     const log = new Map(mine.log.map((h) => [h.n, h]));
     incoming.log.forEach((h) => { if (!sync || !log.has(h.n)) log.set(h.n, h); });
-    const base = incoming.updatedAt >= mine.updatedAt ? incoming : mine;
+    // The copy that has seen more hands wins: a stale page saving late must not take results back.
+    const base = incoming.hands > mine.hands || (incoming.hands === mine.hands && incoming.updatedAt >= mine.updatedAt) ? incoming : mine;
     return { ...base, log: [...log.values()].sort((a, b) => a.n - b.n) };
   }
 
@@ -2106,9 +2146,10 @@ summary small { display: block; color: var(--muted); }
   'use strict';
 
   const { Poker, Cards, Store, Net } = root;
-  const PROTOCOL = 2;
+  const PROTOCOL = 3;
+  const CAN_RESUME = [2, PROTOCOL]; // saved tables this version can carry on
   const MAX_SHUFFLES = 30; // restarts allowed per deck before it looks like fishing for a lucky check
-  const GUEST_MAY = ['act', 'show', 'topup', 'end', 'concede', 'deal', 'rematch'];
+  const GUEST_MAY = ['act', 'show', 'topup', 'end', 'concede', 'deal', 'rematch', 'ready', 'timers'];
   const FAULTS = {
     shuffle: 'A shuffled deck failed its check.',
     card: 'A card failed its check.',
@@ -2123,8 +2164,18 @@ summary small { display: block; color: var(--muted); }
   };
 
   const int = (v) => (Number.isFinite(v) ? Math.round(v) : 0);
+  const upTo = (v, max) => Math.min(max, Math.max(0, int(v)));
+  /* pre / post: seconds to think before and after the flop, 0 for no limit.
+     pause: seconds between hands, 0 for the usual short one, -1 until both say they are ready. */
+  const cleanTimers = (t) => ({
+    pre: upTo(t && t.pre, 600),
+    post: upTo(t && t.post, 600),
+    pause: t && t.pause === -1 ? -1 : upTo(t && t.pause, 120),
+  });
   const cleanSetup = (s) => ({
     type: s.type === 'sng' ? 'sng' : 'cash',
+    game: s.game === 'omaha' ? 'omaha' : 'holdem',
+    timers: cleanTimers(s.timers),
     currency: Store.CURRENCIES.includes(s.currency) ? s.currency : '',
     sb: int(s.sb), bb: int(s.bb), startStack: int(s.startStack), levelMs: int(s.levelMs), stake: int(s.stake),
   });
@@ -2139,22 +2190,39 @@ summary small { display: block; color: var(--muted); }
       .map((g) => ({ ...g, log: g.log.slice(-150).map((h) => (h.ended === 'showdown' ? h : { ...h, holes: [null, null], names: [null, null] })) }));
   }
 
+  /* What happens to a player whose time runs out: a check if it is free, a fold if it is not. */
+  function outOfTime(dealer, seat) {
+    const game = dealer.snapshot().game;
+    const legal = Poker.legalActions(game, seat);
+    return legal && { kind: 'act', seq: game.seq, type: legal.check ? 'check' : 'fold' };
+  }
+
   /* ---------- dealer ---------- */
 
   /* `due(cmd)` carries out a step whose time has come (the next deal, the next street of an
-     all-in run-out). Without it the dealer only counts down and waits to be told. */
-  function createDealer({ setup, players, saved, born, onChange, due }) {
+     all-in run-out). Without it the dealer only counts down and waits to be told.
+     `timeUp(seat)` is called when the player to act has used up their thinking time. */
+  function createDealer({ setup, players, saved, born, onChange, due, timeUp }) {
     const fresh = (id = Store.newId(), at = Date.now()) => ({
       game: Poker.createGame(setup), id, startedAt: at, updatedAt: at, endedAt: null,
       winner: null, over: false, endAfterHand: false, logged: 0, handsWon: [0, 0], biggestPot: 0,
       logs: [[], [], []], // hand history as remembered by seat 0, seat 1, and a shared screen
       settled: [0, 1].map(() => ({ stack: setup.startStack, buyIn: setup.startStack })),
+      timers: cleanTimers(setup.timers),
+      think: { pre: 0, post: 0 }, // the thinking time for the hand in play: changes wait for the next
+      ready: [false, false],
     });
     const state = saved || fresh(born && born.id, born && born.startedAt);
+    // A table saved before there were timers has none of these.
+    state.timers = cleanTimers(state.timers);
+    if (!state.think) state.think = { pre: 0, post: 0 };
+    if (!state.ready) state.ready = [false, false];
     let timer = null;
     let dealAt = 0;
     let held = true; // nothing moves until everyone is connected
     let ticked = Date.now();
+    let clock = { key: '', ends: 0, total: 0 };
+    let alarm = null;
 
     const ticker = setInterval(() => {
       const now = Date.now();
@@ -2223,6 +2291,30 @@ summary small { display: block; color: var(--muted); }
       if (due) timer = setTimeout(() => due(cmd), ms);
     }
 
+    /* The thinking clock for whoever is to act. Nothing is sent for it: each side counts for
+       itself, and only ever moves for its own player. */
+    function watchClock() {
+      const h = state.game.hand;
+      const playing = !held && !state.over && !!h && h.toAct !== null && h.street !== 'done' && !h.runout;
+      const key = playing ? `${state.id}:${h.no}:${h.street}:${h.actions.length}` : '';
+      if (key === clock.key) return;
+      clearTimeout(alarm);
+      const total = playing ? state.think[h.street === 'preflop' ? 'pre' : 'post'] * 1000 : 0;
+      clock = { key, total, ends: total ? Date.now() + total : 0 };
+      if (!total || !timeUp) return;
+      const seat = h.toAct;
+      alarm = setTimeout(() => timeUp(seat), total);
+    }
+
+    function nextDeal(h) {
+      const { pause } = state.timers;
+      if (pause < 0) {
+        if (state.ready[0] && state.ready[1]) later({ kind: 'deal' }, 600);
+        return;
+      }
+      later({ kind: 'deal' }, pause ? pause * 1000 : h.result.type === 'showdown' ? 7000 : 3800);
+    }
+
     /* Call after anything changes: books the hand, then schedules whatever comes next. */
     function changed() {
       clearTimeout(timer);
@@ -2234,15 +2326,18 @@ summary small { display: block; color: var(--muted); }
           const champion = Poker.sngWinner(state.game);
           if (champion !== null) finish(champion);
           else if (state.endAfterHand) finish();
-          else if (Poker.canDeal(state.game)) later({ kind: 'deal' }, h.result.type === 'showdown' ? 7000 : 3800);
+          else if (Poker.canDeal(state.game)) nextDeal(h);
         } else if (h.runout) later({ kind: 'run' }, 1300);
       }
+      watchClock();
       onChange();
     }
 
     function deal(cmd) {
       const game = state.game;
       if (state.over || !Poker.canDeal(game)) return false;
+      state.ready = [false, false];
+      state.think = { pre: state.timers.pre, post: state.timers.post };
       if (cmd.d === undefined) Poker.startHand(game);
       else {
         // Online: every card starts face down, named by its place in the deck both sides shuffled.
@@ -2277,8 +2372,19 @@ summary small { display: block; color: var(--muted); }
         case 'show':
           if (!Poker.showCards(game, seat)) return false;
           logHand();
-          if (dealAt) { clearTimeout(timer); later({ kind: 'deal' }, 4000); }
+          // Time to look at them before the next hand.
+          if (dealAt) { clearTimeout(timer); later({ kind: 'deal' }, state.timers.pause > 0 ? state.timers.pause * 1000 : 4000); }
           onChange();
+          return true;
+        case 'ready':
+          if (state.over) return false;
+          state.ready[seat] = true;
+          if (Poker.handLive(game)) onChange();
+          else changed();
+          return true;
+        case 'timers':
+          state.timers = cleanTimers(cmd.timers);
+          changed();
           return true;
         case 'topup':
           if (state.over || !Poker.topUp(game, seat)) return false;
@@ -2294,10 +2400,12 @@ summary small { display: block; color: var(--muted); }
           finish(1 - seat);
           changed();
           return true;
-        case 'rematch':
+        case 'rematch': {
           if (!state.over) return false;
-          Object.assign(state, fresh(cmd.id, cmd.startedAt));
+          const { timers } = state;
+          Object.assign(state, fresh(cmd.id, cmd.startedAt), { timers });
           return deal(cmd);
+        }
         default:
           return false;
       }
@@ -2310,9 +2418,10 @@ summary small { display: block; color: var(--muted); }
       hold(on) {
         held = on;
         ticked = Date.now();
-        if (on) { clearTimeout(timer); dealAt = 0; onChange(); }
+        if (on) { clearTimeout(timer); dealAt = 0; watchClock(); onChange(); }
         else changed();
       },
+      refresh: () => changed(),
       /* A face-down card has been turned over; then whatever was waiting on it can happen. */
       learn: (place, card) => Poker.reveal(state.game, place, card),
       caughtUp() {
@@ -2329,6 +2438,9 @@ summary small { display: block; color: var(--muted); }
           gameId: state.id,
           nextDealIn: dealAt ? Math.max(0, dealAt - Date.now()) : null,
           levelLeft: setup.type === 'sng' ? Math.max(0, setup.levelMs - state.game.clockMs) : null,
+          clock: clock.ends ? { left: Math.max(0, clock.ends - Date.now()), total: clock.total } : null,
+          timers: { ...state.timers },
+          ready: state.ready.slice(),
           endAfterHand: state.endAfterHand,
           paused: held,
           over: state.over
@@ -2338,7 +2450,7 @@ summary small { display: block; color: var(--muted); }
       },
       record(seat) {
         return {
-          id: state.id, type: setup.type, currency: setup.currency,
+          id: state.id, type: setup.type, game: setup.game, currency: setup.currency,
           startedAt: state.startedAt, updatedAt: state.updatedAt, endedAt: state.endedAt,
           players: players.map((p) => ({ name: p.name, avatar: p.avatar })),
           stakes: { sb: setup.sb, bb: setup.bb, startStack: setup.startStack, levelMs: setup.levelMs, stake: setup.stake },
@@ -2347,7 +2459,7 @@ summary small { display: block; color: var(--muted); }
         };
       },
       snapshot: () => state,
-      destroy() { clearTimeout(timer); clearInterval(ticker); },
+      destroy() { clearTimeout(timer); clearTimeout(alarm); clearInterval(ticker); },
     };
   }
 
@@ -2361,6 +2473,10 @@ summary small { display: block; color: var(--muted); }
       players: table.players,
       saved: saved && saved.state,
       due: (cmd) => dealer.command(0, cmd),
+      timeUp(who) {
+        const move = outOfTime(dealer, who);
+        if (move && dealer.command(who, move)) ui.notice(`Time’s up: ${table.players[who].name} ${move.type === 'check' ? 'checked' : 'folded'}`);
+      },
       onChange() {
         const record = dealer.record(-1);
         const next = `${record.id}:${record.hands}:${record.updatedAt}`;
@@ -2403,6 +2519,8 @@ summary small { display: block; color: var(--muted); }
     let talk = null;     // a shuffle in progress
     let waiting = null;  // host: a deal that is waiting for the shuffle
     let stamp = '';
+    let showAt = 0;       // when my cards go across by themselves
+    let showTimer = null;
     const shuffles = {}; // attempts per deck number
 
     const table = {
@@ -2419,6 +2537,13 @@ summary small { display: block; color: var(--muted); }
       dealer = createDealer({
         setup: table.setup, players: table.players, saved: state, born, onChange: publish,
         due: hosting ? (cmd) => order(0, cmd) : null,
+        timeUp(who) {
+          if (who !== seat || !channel || !table.status.connected || table.status.fault) return;
+          const move = outOfTime(dealer, seat);
+          if (!move) return;
+          table.command(move);
+          ui.notice(`Time’s up: ${move.type === 'check' ? 'checked' : 'folded'} for you`);
+        },
       });
     }
 
@@ -2494,13 +2619,49 @@ summary small { display: block; color: var(--muted); }
       };
       lastDeck = spare.d;
       spare = null;
+      clearTimeout(showTimer);
+      showAt = 0;
     }
+
+    /* ----- turning my own cards over ----- */
+
+    /* The rules turn cards over at a showdown and in an all-in run-out. Showing after a fold is
+       something you press a button for, so that goes straight away. */
+    const forced = (h) => h.revealed[seat] && !(h.result && h.result.type === 'fold');
+
+    /* Whether my cards are still waiting for me: for the button, or for the wait I chose. */
+    function holding(h) {
+      if (!forced(h) || deck.showing) return false;
+      const wait = ui.showDelay ? ui.showDelay() : 0; // seconds; -1 is "when I press"
+      if (!wait) { deck.showing = true; return false; }
+      if (wait > 0 && !showAt) {
+        showAt = Date.now() + wait * 1000;
+        showTimer = setTimeout(showNow, wait * 1000);
+      }
+      return true;
+    }
+
+    function showNow() {
+      const h = hand();
+      if (!deck || !h || h.deckNo !== deck.d || !forced(h) || deck.showing || table.status.fault) return;
+      deck.showing = true;
+      pay();
+      // The next deal may have been waiting for this.
+      if (h.street === 'done') dealer.refresh();
+      else publish();
+    }
+
+    const owing = () => {
+      const h = hand();
+      return !!(h && deck && h.deckNo === deck.d && forced(h) && !deck.showing);
+    };
 
     /* Hand over my half of every card the other side is now entitled to see. */
     function pay() {
       const h = hand();
       if (!channel || !deck || !h || h.deckNo !== deck.d || table.status.fault) return;
-      const owed = [...deck.holes[other], ...deck.board.slice(0, h.board.length), ...(h.revealed[seat] ? deck.holes[seat] : [])];
+      const mineToo = h.revealed[seat] && !holding(h);
+      const owed = [...deck.holes[other], ...deck.board.slice(0, h.board.length), ...(mineToo ? deck.holes[seat] : [])];
       const due = owed.filter((place) => !deck.sent.includes(place));
       if (!due.length) return;
       deck.sent.push(...due);
@@ -2517,7 +2678,8 @@ summary small { display: block; color: var(--muted); }
     }
 
     function onHalves(msg) {
-      if (!deck || msg.d !== deck.d || !Array.isArray(msg.list) || msg.list.length > 9) return;
+      // At most four hole cards each way and five on the board.
+      if (!deck || msg.d !== deck.d || !Array.isArray(msg.list) || msg.list.length > 13) return;
       for (const [place, ...half] of msg.list) {
         if (!Number.isInteger(place) || place < 0 || place > 51 || deck.got[place]) continue;
         if (!Cards.checkShare(deck.cards[place], deck.pk, half)) return fault('card');
@@ -2601,7 +2763,12 @@ summary small { display: block; color: var(--muted); }
     /* Host only: decide the next move, make it, then tell the guest. */
     function order(by, cmd, ask) {
       if (!dealer || !channel || table.status.fault) return false;
-      if (by === 1 && !current(cmd)) { channel.send({ t: 'no', ask }); return false; }
+      if (by === 1 && cmd.kind !== 'timers' && !current(cmd)) { channel.send({ t: 'no', ask }); return false; }
+      // Nothing moves the game on while my cards are face down: the guest would be left behind.
+      if (['deal', 'rematch', 'topup', 'end'].includes(cmd.kind) && owing()) {
+        if (ask) channel.send({ t: 'no', ask });
+        return false;
+      }
       const dealing = cmd.kind === 'deal' || cmd.kind === 'rematch';
       if (dealing) {
         const game = dealer.snapshot().game;
@@ -2648,7 +2815,7 @@ summary small { display: block; color: var(--muted); }
       const { cmd } = move;
       const asked = move.ask ? asks[move.ask] : null;
       if (move.ask) delete asks[move.ask];
-      const mineAsAsked = move.seat === 1 && asked && JSON.stringify(asked) === JSON.stringify(cmd) && current(cmd);
+      const mineAsAsked = move.seat === 1 && asked && JSON.stringify(asked) === JSON.stringify(cmd) && (cmd.kind === 'timers' || current(cmd));
       const lostCards = move.seat === 1 && cmd.kind === 'forfeit' && !(deck && hand() && deck.d === hand().deckNo);
       if (move.seat !== 0 && !mineAsAsked && !lostCards) return fault('move');
       const dealing = cmd.kind === 'deal' || cmd.kind === 'rematch';
@@ -2874,10 +3041,13 @@ summary small { display: block; color: var(--muted); }
         const h = packet.view.hand;
         // No secret for this hand (the page lost it): the cards can never be turned up here.
         packet.blind = !(deck && h && h.deckNo === deck.d);
+        packet.owing = owing();
+        packet.showIn = packet.owing && showAt ? Math.max(0, showAt - Date.now()) : null;
         return packet;
       },
       command(cmd) {
         if (!dealer || !channel || !table.status.connected || table.status.fault) return;
+        if (cmd.kind === 'reveal') { showNow(); return; } // mine alone: nothing to ask for
         if (hosting) { order(0, cmd); return; }
         const id = Store.newId();
         asks[id] = { ...cmd, game: dealer.snapshot().id, hand: dealer.snapshot().game.handNo };
@@ -2902,13 +3072,14 @@ summary small { display: block; color: var(--muted); }
       leave() {
         if (channel) channel.send({ t: 'bye' });
         if (!hosting) { Store.remove('lastTable'); if (table.status.fault || table.status.closed) Store.remove('seat'); }
+        clearTimeout(showTimer);
         if (dealer) dealer.destroy();
         link.close();
       },
     });
   }
 
-  const usable = (saved) => (saved && saved.v === PROTOCOL && saved.state ? saved : null);
+  const usable = (saved) => (saved && CAN_RESUME.includes(saved.v) && saved.state ? saved : null);
   const hostTable = ({ code, setup, me, saved, ui }) => onlineTable({ role: 'host', code, setup, me, saved: usable(saved), ui });
 
   function guestTable({ code, me, ui }) {
@@ -2916,7 +3087,7 @@ summary small { display: block; color: var(--muted); }
     return onlineTable({ role: 'guest', code, me, ui, saved: saved && saved.code === code ? saved : null });
   }
 
-  root.Session = { localTable, hostTable, guestTable, PROTOCOL };
+  root.Session = { localTable, hostTable, guestTable, PROTOCOL, CAN_RESUME };
 })(window);
 </script>
 <script>
@@ -2942,7 +3113,7 @@ summary small { display: block; color: var(--muted); }
     el.textContent = text;
     el.classList.add('show');
     clearTimeout(toast.timer);
-    toast.timer = setTimeout(() => el.classList.remove('show'), 2800);
+    toast.timer = setTimeout(() => el.classList.remove('show'), Math.max(2800, text.length * 65));
   }
 
   /* modal({ title, body, actions: [{ label, kind, run }] }) - body is trusted HTML. */
@@ -3064,7 +3235,7 @@ summary small { display: block; color: var(--muted); }
   const freshState = (table, onLeave) => ({
     table, onLeave, packet: null, peeked: '', turnShownAt: 0, actionKey: '', last: null,
     chat: [], unread: 0, drawer: null, bubbles: [null, null], resultsFor: '', resultsTimer: null,
-    tick: setInterval(tick, 500),
+    timers: '', warned: '', tick: setInterval(tick, 250),
   });
 
   const fmt = (n) => Store.money(n, s.packet.setup.type === 'cash' ? s.packet.setup.currency : '');
@@ -3076,7 +3247,7 @@ summary small { display: block; color: var(--muted); }
     s = freshState(table, onLeave);
     $('#t-board').textContent = '';
     for (const el of $$('#screen-table .seat')) {
-      el.innerHTML = '<div class="hole"></div><div class="plate"><div class="who"><span class="avatar"></span><span class="button-chip">D</span></div><div class="info"><div class="name"></div><div class="stack"></div></div><div class="tag"></div></div><div class="holding"></div><div class="bubble"></div>';
+      el.innerHTML = '<div class="hole"></div><div class="plate"><div class="who"><span class="avatar"></span><span class="button-chip">D</span></div><div class="info"><div class="name"></div><div class="stack"></div></div><div class="tag"></div><span class="secs" hidden></span><div class="clock" hidden><i></i></div></div><div class="holding"></div><div class="bubble"></div>';
       el.lastHTML = null;
     }
     for (const el of $$('#screen-table .bet, #t-actions, #t-pot, #t-msg, #screen-table .avatar, #screen-table .hole')) el.lastHTML = null;
@@ -3091,7 +3262,7 @@ summary small { display: block; color: var(--muted); }
     clearInterval(s.tick);
     clearTimeout(s.resultsTimer);
     s = null;
-    document.title = 'Heads Up Hold’em';
+    document.title = 'Heads Up Poker';
   }
 
   /* Called whenever the game or the connection changes. */
@@ -3101,6 +3272,10 @@ summary small { display: block; color: var(--muted); }
     if (!packet || !packet.view.hand) return;
     s.packet = packet;
     noises(packet);
+    // Say so when the timers change, whoever changed them.
+    const timers = JSON.stringify(packet.timers);
+    if (s.timers && s.timers !== timers) UI.toast(`Timers: ${root.App.describeTimers(packet.timers)}`);
+    s.timers = timers;
     draw();
     maybeShowResults();
   }
@@ -3168,7 +3343,7 @@ summary small { display: block; color: var(--muted); }
     const mark = (code) => (best ? (best.has(code) ? 'hi' : 'dim') : '');
     const holes = h.holes[seat];
     const folded = h.folded === seat;
-    setCards($('.hole', el), (holes || [null, null]).map((c) => ({
+    setCards($('.hole', el), (holes || Array(g.game === 'omaha' ? 4 : 2).fill(null)).map((c) => ({
       key: `${h.no}:${c || 'back'}`, html: card(c), mark: folded ? 'mucked' : c ? mark(c) : '',
     })));
     setHTML($('.avatar', el), face(players[seat].avatar, mood(seat)));
@@ -3223,10 +3398,11 @@ summary small { display: block; color: var(--muted); }
     $('#t-msg').textContent = resultLine();
     drawInfo();
     drawActions();
+    drawClock();
     if (s.drawer === 'hands') drawDrawer();
     $('#t-banner').hidden = !(s.packet.endAfterHand && !s.packet.over);
     const waiting = s.table.mode !== 'local' && h.toAct === me && h.street !== 'done';
-    document.title = waiting && document.hidden ? '🔔 Your turn!' : 'Heads Up Hold’em';
+    document.title = waiting && document.hidden ? '🔔 Your turn!' : 'Heads Up Poker';
     $('#screen-table').dataset.type = setup.type;
   }
 
@@ -3239,7 +3415,29 @@ summary small { display: block; color: var(--muted); }
       const clock = left > 0 ? `up in ${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}` : 'up next hand';
       text = `Sit & Go ${blinds} · ${clock} · Hand ${g.handNo}`;
     }
-    $('#t-info').textContent = text;
+    $('#t-info').textContent = (g.game === 'omaha' ? 'PLO · ' : '') + text;
+  }
+
+  /* The thinking clock, on whoever's turn it is. */
+  function drawClock() {
+    const { clock, view: g, over } = s.packet;
+    const h = g.hand;
+    const me = bottomSeat();
+    for (const [selector, seat] of [['#screen-table .seat.me', me], ['#screen-table .seat.top', 1 - me]]) {
+      const el = $(selector);
+      const on = !!clock && !over && h.toAct === seat && h.street !== 'done';
+      $('.clock', el).hidden = !on;
+      $('.secs', el).hidden = !on;
+      if (!on) continue;
+      $('.clock i', el).style.width = `${(100 * clock.left) / clock.total}%`;
+      $('.secs', el).textContent = Math.ceil(clock.left / 1000);
+      el.classList.toggle('hurry', clock.left <= 5000);
+      // One warning when your own time is nearly gone.
+      if (clock.left <= 5000 && (seat === me || s.table.mode === 'local') && s.warned !== turnId(s.packet)) {
+        s.warned = turnId(s.packet);
+        sound('turn');
+      }
+    }
   }
 
   /* ---------- the buttons under the table ---------- */
@@ -3264,6 +3462,7 @@ summary small { display: block; color: var(--muted); }
     // Online, a card stays face down here until the other side's key for it has arrived.
     const turning = h.street === 'showdown'
       || (!local && !s.packet.blind && h.street !== 'done' && (h.holes[me] || []).concat(h.board).some(Poker.hidden));
+    const theirsDown = !local && h.street === 'showdown' && (h.holes[1 - me] || []).some(Poker.hidden);
     let key;
     let html;
     let bind = null;
@@ -3277,12 +3476,15 @@ summary small { display: block; color: var(--muted); }
     } else if (over) {
       key = 'over:' + s.packet.gameId;
       html = `<div class="row"><button class="btn primary" data-do="rematch">${s.packet.setup.type === 'sng' ? 'Rematch' : 'New session'}</button><button class="btn" data-do="results">Results</button><button class="btn" data-do="leave">Leave table</button></div>`;
+    } else if (s.packet.owing) {
+      key = `owing:${s.packet.gameId}:${h.no}`;
+      html = '<div class="status">Your cards are still face down<span id="t-count"></span></div><div class="row"><button class="btn primary" data-do="reveal">Show my cards</button></div>';
     } else if (h.runout) {
       key = 'runout:' + g.seq;
       html = '<div class="status">Dealing it out…</div>';
     } else if (turning) {
-      key = 'turning:' + g.seq;
-      html = '<div class="status">Turning the cards over…</div>';
+      key = `turning:${g.seq}:${theirsDown}`;
+      html = `<div class="status">${theirsDown ? `Waiting for ${esc(names()[1 - me])} to show…` : 'Turning the cards over…'}</div>`;
     } else if (h.street !== 'done' && (local || h.toAct === me)) {
       const actor = h.toAct;
       key = `turn:${turnId(s.packet)}:${s.peeked === turnId(s.packet)}`;
@@ -3293,7 +3495,7 @@ summary small { display: block; color: var(--muted); }
       key = 'wait:' + g.seq;
       html = `<div class="status">Waiting for ${esc(names()[h.toAct])}…</div>`;
     } else {
-      key = `done:${s.packet.gameId}:${g.seq}:${g.seats.map((x) => x.stack)}:${h.revealed}:${shuffling}`;
+      key = `done:${s.packet.gameId}:${g.seq}:${g.seats.map((x) => x.stack)}:${h.revealed}:${shuffling}:${s.packet.ready}:${s.packet.timers.pause}`;
       html = betweenHands();
     }
 
@@ -3317,13 +3519,18 @@ summary small { display: block; color: var(--muted); }
   function presets(legal, actor) {
     const { view: g } = s.packet;
     const h = g.hand;
+    const { min, max, allIn } = legal.raise;
     const pot = h.total[0] + h.total[1];
-    const toCall = h.currentBet - h.bet[actor];
-    const potTo = (f) => h.currentBet + Math.round((pot + toCall) * f);
-    const list = h.street === 'preflop'
-      ? [['Min', legal.raise.min], ['2.5×', Math.round(g.bb * 2.5)], ['3×', g.bb * 3], ['Pot', potTo(1)]]
-      : [['Min', legal.raise.min], ['⅓ pot', potTo(1 / 3)], ['½ pot', potTo(0.5)], ['¾ pot', potTo(0.75)], ['Pot', potTo(1)]];
-    return list.filter(([label, v]) => label === 'Min' || (v > legal.raise.min && v < legal.raise.max)).concat([['All in', legal.raise.max]]);
+    const potTo = (f) => h.currentBet + Math.round((pot + h.currentBet - h.bet[actor]) * f);
+    // Before the flop the sizes are multiples of the bet so far; after it, parts of the pot.
+    const times = (f) => [`${f}×`, Math.round(h.currentBet * f)];
+    const sizes = h.street === 'preflop'
+      ? [times(2), times(2.5), times(3), times(4), times(5), ['Pot', potTo(1)]]
+      : [['¼', potTo(1 / 4)], ['⅓', potTo(1 / 3)], ['½', potTo(1 / 2)], ['⅔', potTo(2 / 3)], ['¾', potTo(3 / 4)], ['Pot', potTo(1)], ['1½ pot', potTo(1.5)]];
+    const between = sizes.filter(([, v]) => v >= min && v < max);
+    const lowest = between.length && between[0][1] === min ? [] : [['Min', min]];
+    // In pot limit the most you can do is often the pot, well short of all in.
+    return lowest.concat(between, [[max === allIn ? 'All in' : 'Pot', max]]);
   }
 
   function turnControls(actor) {
@@ -3364,7 +3571,7 @@ summary small { display: block; color: var(--muted); }
     const show = (value, from) => {
       if (from !== slide) slide.value = value;
       if (from !== num) num.value = value / unit;
-      const word = value === legal.raise.max ? 'All in' : g.hand.currentBet === 0 ? 'Bet' : 'Raise to';
+      const word = value === legal.raise.allIn ? 'All in' : g.hand.currentBet === 0 ? 'Bet' : 'Raise to';
       go.textContent = `${word} ${fmt(value)}`;
       go.dataset.amount = value;
     };
@@ -3372,7 +3579,7 @@ summary small { display: block; color: var(--muted); }
       // Drag in small-blind steps, but keep both ends exact.
       const raw = Number(slide.value);
       const step = g.sb || 1;
-      show(raw >= legal.raise.max ? legal.raise.max : clamp(Math.round(raw / step) * step), slide);
+      show(raw >= legal.raise.max ? legal.raise.max : clamp(Math.round(raw / step) * step), slide); // both ends exact
     };
     num.oninput = () => { if (num.value !== '') show(clamp(Number(num.value) * unit), num); };
     num.onchange = () => show(clamp(Number(num.value) * unit));
@@ -3405,9 +3612,14 @@ summary small { display: block; color: var(--muted); }
       note = !local && bust === me ? 'You’re out of chips.' : `${n[bust]} is out of chips.`;
       buttons.push('<button class="btn" data-do="end">Cash out</button>');
     } else if (bust < 0) {
-      buttons.push(s.table.status.shuffling
-        ? '<button class="btn primary" disabled>Shuffling…</button>'
-        : '<button class="btn primary" data-do="deal">Deal now</button>');
+      const bothReady = !local && s.packet.timers.pause < 0;
+      if (s.table.status.shuffling) buttons.push('<button class="btn primary" disabled>Shuffling…</button>');
+      else if (!bothReady) buttons.push('<button class="btn primary" data-do="deal">Deal now</button>');
+      else {
+        const { ready } = s.packet;
+        buttons.push(ready[me] ? '<button class="btn primary" disabled>Ready ✓</button>' : '<button class="btn primary" data-do="ready">Ready for next hand</button>');
+        note = ready[me] ? `Waiting for ${n[1 - me]}…` : ready[1 - me] ? `${n[1 - me]} is ready.` : '';
+      }
     }
     return `<div class="status">${esc(note)}<span id="t-count"></span></div><div class="row">${buttons.join('')}</div>`;
   }
@@ -3415,8 +3627,12 @@ summary small { display: block; color: var(--muted); }
   function countdown() {
     const el = $('#t-count');
     if (!el) return;
+    if (s.packet.owing) {
+      el.textContent = s.packet.showIn ? `, turning over in ${Math.ceil(s.packet.showIn / 1000)}` : '';
+      return;
+    }
     const left = s.packet.nextDealIn || 0;
-    el.textContent = left > 0 ? `Next hand in ${Math.ceil(left / 1000)}` : '';
+    el.textContent = left > 0 ? ` Next hand in ${Math.ceil(left / 1000)}` : '';
   }
 
   function act(what, seat, button) {
@@ -3445,6 +3661,7 @@ summary small { display: block; color: var(--muted); }
     s.packet = currentPacket() || s.packet; // countdowns are live
     drawInfo();
     countdown();
+    drawClock();
     let changed = false;
     s.bubbles.forEach((b, i) => { if (b && b.until < Date.now()) { s.bubbles[i] = null; changed = true; } });
     if (changed) draw();
@@ -3495,10 +3712,40 @@ summary small { display: block; color: var(--muted); }
     UI.confirmBox('Leave the table?', text, 'Leave', () => s && s.onLeave());
   }
 
+  function timersDialog() {
+    const { table, packet } = s;
+    const shared = table.mode === 'local';
+    const note = shared ? '' : '<p class="muted">The first three are for you both. A new thinking time starts with the next hand.</p>';
+    const el = UI.modal({
+      title: 'Timers',
+      body: `<div class="group">${root.App.timerFields(packet.timers, shared)}</div>${note}`,
+      actions: [
+        { label: 'Cancel' },
+        {
+          label: 'Save',
+          kind: 'primary',
+          keepOpen: true,
+          run() {
+            const chosen = root.App.readTimers(el);
+            UI.closeModal();
+            if (!s) return;
+            if (JSON.stringify(chosen) !== JSON.stringify(s.packet.timers)) {
+              if (!shared && !table.status.connected) UI.toast('Not connected: the table timers stay as they were');
+              else table.command({ kind: 'timers', timers: chosen }, 0);
+            }
+            // "Straight away" also means the cards you are sitting on now.
+            if (s.packet.owing && !root.App.showDelay()) table.command({ kind: 'reveal' });
+          },
+        },
+      ],
+    });
+  }
+
   function menu() {
     if (!s || !s.packet) return;
     const { table, packet } = s;
     const items = [
+      ['timers', 'Timers'],
       ['sound', UI.isMuted() ? 'Sound: off' : 'Sound: on'],
       ['deck', document.body.classList.contains('four-colour') ? 'Four-colour cards: on' : 'Four-colour cards: off'],
     ];
@@ -3513,7 +3760,8 @@ summary small { display: block; color: var(--muted); }
       button.onclick = () => {
         const id = button.dataset.menu;
         UI.closeModal();
-        if (id === 'sound') root.App.toggleSound();
+        if (id === 'timers') timersDialog();
+        else if (id === 'sound') root.App.toggleSound();
         else if (id === 'deck') root.App.toggleDeck();
         else if (id === 'invite') root.App.copyInvite(table.code);
         else if (id === 'end') table.command({ kind: 'end' }, 0);
@@ -3622,10 +3870,54 @@ summary small { display: block; color: var(--muted); }
   const { $, $$, esc, face, toast } = UI;
 
   const prefs = Object.assign(
-    { muted: false, fourColour: false, type: 'cash', currency: '£', blinds: 1, buyIn: 100, stack: 1500, minutes: 5, stake: 10 },
+    {
+      muted: false, fourColour: false, type: 'cash', game: 'holdem', currency: '£', blinds: 1, buyIn: 100, stack: 1500, minutes: 5, stake: 10,
+      thinkPre: 0, thinkPost: 0, pause: 0, showDelay: 0,
+    },
     Store.read('prefs', {}),
   );
   const savePrefs = () => Store.write('prefs', prefs);
+
+  /* ---------- timers ---------- */
+
+  const seconds = (n) => (n >= 60 && n % 30 === 0 ? `${n / 60} min` : `${n} s`);
+  const after = (list) => list.map((n) => [n, `After ${seconds(n)}`]);
+  const THINK = [[0, 'No limit']].concat([10, 15, 20, 30, 45, 60, 90, 120, 180].map((n) => [n, seconds(n)]));
+  const PAUSE = [[0, 'After a few seconds']].concat(after([10, 20, 30, 60]));
+  const SHOW = [[0, 'Straight away']].concat(after([3, 5, 10, 20]), [[-1, 'Only when I tap Show']]);
+
+  /* The four timer choices. The first three belong to the table, the last to this device alone,
+     and on a shared screen there is no such thing. */
+  function timerFields(t, showDelay, shared) {
+    const field = (key, label, list, value) => `<label>${label}<select data-timer="${key}">`
+      + list.map(([v, text]) => `<option value="${v}" ${v === value ? 'selected' : ''}>${esc(text)}</option>`).join('')
+      + '</select></label>';
+    const pause = PAUSE.concat([[-1, shared ? 'When someone taps Deal' : 'When we’re both ready']]);
+    return field('pre', 'Thinking time before the flop', THINK, t.pre)
+      + field('post', 'Thinking time after the flop', THINK, t.post)
+      + field('pause', 'Next hand', pause, t.pause)
+      + (shared ? '' : field('showDelay', 'My cards at a showdown', SHOW, showDelay));
+  }
+
+  const PREF_FOR = { pre: 'thinkPre', post: 'thinkPost', pause: 'pause', showDelay: 'showDelay' };
+
+  /* Reads the choices back and remembers them as this device's own. */
+  function readTimers(within) {
+    for (const select of $$('[data-timer]', within)) prefs[PREF_FOR[select.dataset.timer]] = Number(select.value);
+    savePrefs();
+    const value = (key, fallback) => { const el = $(`[data-timer="${key}"]`, within); return el ? Number(el.value) : fallback; };
+    return { pre: value('pre', 0), post: value('post', 0), pause: value('pause', 0) };
+  }
+
+  const tableTimers = () => ({ pre: prefs.thinkPre, post: prefs.thinkPost, pause: prefs.pause });
+
+  function describeTimers(t) {
+    const think = (n) => (n ? seconds(n) : 'no limit');
+    const parts = [t.pre === t.post ? `${think(t.pre)} to think` : `${think(t.pre)} to think before the flop, ${think(t.post)} after`];
+    if (t.pause < 0) parts.push('next hand when ready');
+    else if (t.pause) parts.push(`${seconds(t.pause)} between hands`);
+    return parts.join(' · ');
+  }
 
   const players = { me: Store.profile('me'), mate: Store.profile('mate') };
   const saveProfile = (key) => Store.saveProfile(key, players[key]);
@@ -3684,7 +3976,7 @@ summary small { display: block; color: var(--muted); }
 
   function unfinished() {
     const saved = Store.read('resume', null);
-    const usable = saved && saved.players && saved.players[1] && (saved.mode === 'local' || saved.v === Session.PROTOCOL);
+    const usable = saved && saved.players && saved.players[1] && (saved.mode === 'local' || Session.CAN_RESUME.includes(saved.v));
     return usable ? saved : null;
   }
 
@@ -3704,7 +3996,7 @@ summary small { display: block; color: var(--muted); }
       box.append(el);
     };
     if (saved) {
-      const kind = saved.setup.type === 'sng' ? 'Sit & Go' : 'cash game';
+      const kind = (saved.setup.game === 'omaha' ? 'Omaha ' : '') + (saved.setup.type === 'sng' ? 'Sit & Go' : 'cash game');
       const who = saved.mode === 'local' ? `${saved.players[0].name} v ${saved.players[1].name}, same screen` : `${saved.players[1].name}, code ${oneLine(saved.code)}`;
       banner(`Unfinished ${kind}: ${who}`, 'Resume', () => resume(saved), () => UI.confirmBox('Forget this game?', 'The hands already played stay in your games.', 'Forget', () => { Store.remove('resume'); drawResume(); }));
     }
@@ -3723,6 +4015,7 @@ summary small { display: block; color: var(--muted); }
       update: () => { if (mine === generation) refresh(); },
       chat: (seat, text) => { if (mine === generation) TableView.say(seat, text); },
       notice: (text) => { if (mine === generation) toast(text); },
+      showDelay: () => prefs.showDelay,
     };
     table = make(hooks);
     return table;
@@ -3738,7 +4031,7 @@ summary small { display: block; color: var(--muted); }
         TableView.open(table, leave);
       }
       TableView.update();
-    } else lobby();
+    } else if (table.mode !== 'local') lobby(); // one screen has no lobby: its first hand follows at once
   }
 
   function leave() {
@@ -3770,12 +4063,13 @@ summary small { display: block; color: var(--muted); }
   /* ---------- lobby ---------- */
 
   const describe = (setup) => {
+    const game = setup.game === 'omaha' ? 'Pot-Limit Omaha' : 'Hold’em';
     if (setup.type === 'sng') {
       const stake = setup.stake ? ` · ${Store.money(setup.stake, setup.currency)} each` : '';
-      return `Sit & Go · ${Store.money(setup.startStack, '')} chips · blinds up every ${setup.levelMs / 60000} min${stake}`;
+      return `${game} Sit & Go · ${Store.money(setup.startStack, '')} chips · blinds up every ${setup.levelMs / 60000} min${stake}`;
     }
     const m = (v) => Store.money(v, setup.currency);
-    return `Cash game · blinds ${m(setup.sb)}/${m(setup.bb)} · buy-in ${m(setup.startStack)}`;
+    return `${game} cash game · blinds ${m(setup.sb)}/${m(setup.bb)} · buy-in ${m(setup.startStack)}`;
   };
 
   function contender(p, note) {
@@ -3810,7 +4104,7 @@ summary small { display: block; color: var(--muted); }
         <div class="versus">${contender(t.players[0])}<i>v</i>${contender(other, 'Waiting…')}</div>
         <p class="status">${esc(state)}</p>
         ${started ? '' : `<button class="btn primary big" id="l-start" ${status.connected ? '' : 'disabled'}>Deal the cards</button>`}
-        <p class="muted">${esc(describe(t.setup))}</p>
+        <p class="muted">${esc(describe(t.setup))}<br>${esc(describeTimers(t.setup.timers))}</p>
         <p class="muted">Send it, then come back to this page. It has to stay open while you play.</p>`;
     } else {
       const state = status.refused === 'full' ? 'That table already has two players.'
@@ -3821,7 +4115,7 @@ summary small { display: block; color: var(--muted); }
                 : 'Calling the table…');
       html = `<p class="muted">Table</p><div class="code">${esc(Net.showCode(t.code))}</div>
         <div class="versus">${contender(players.me)}<i>v</i>${contender(t.players && t.players[0], 'Host')}</div>
-        <p class="status">${esc(state)}</p>${t.setup ? `<p class="muted">${esc(describe(t.setup))}</p>` : ''}`;
+        <p class="status">${esc(state)}</p>${t.setup ? `<p class="muted">${esc(describe(t.setup))}<br>${esc(describeTimers(t.setup.timers))}</p>` : ''}`;
     }
     UI.setHTML(el, html);
     const copy = $('#l-copy');
@@ -3866,6 +4160,9 @@ summary small { display: block; color: var(--muted); }
   function drawSetup() {
     const m = (v) => Store.money(v, prefs.currency);
     for (const button of $$('#s-type button')) button.classList.toggle('on', button.dataset.v === prefs.type);
+    for (const button of $$('#s-game button')) button.classList.toggle('on', button.dataset.v === prefs.game);
+    $('#s-timers').innerHTML = timerFields(tableTimers(), prefs.showDelay, setupMode === 'local');
+    for (const select of $$('#s-timers select')) select.onchange = () => readTimers($('#s-timers'));
     $('#s-currency').value = prefs.currency;
     const blinds = blindList();
     options($('#s-blinds'), blinds.map(([sb, bb], i) => [i, `${m(sb)} / ${m(bb)}`]), Math.min(prefs.blinds, blinds.length - 1));
@@ -3890,12 +4187,12 @@ summary small { display: block; color: var(--muted); }
   function chosenSetup() {
     if (prefs.type === 'sng') {
       return {
-        type: 'sng', currency: prefs.currency, startStack: prefs.stack, levelMs: prefs.minutes * 60000,
+        type: 'sng', game: prefs.game, timers: tableTimers(), currency: prefs.currency, startStack: prefs.stack, levelMs: prefs.minutes * 60000,
         stake: prefs.currency ? Math.max(0, Math.min(100000000, Math.round(prefs.stake * 100) || 0)) : 0,
       };
     }
     const [sb, bb] = blindList()[$('#s-blinds').value];
-    return { type: 'cash', currency: prefs.currency, sb, bb, startStack: bb * Number($('#s-buyin').value) };
+    return { type: 'cash', game: prefs.game, timers: tableTimers(), currency: prefs.currency, sb, bb, startStack: bb * Number($('#s-buyin').value) };
   }
 
   function setup(mode) {
@@ -3998,7 +4295,7 @@ summary small { display: block; color: var(--muted); }
 
   function gameRow(g) {
     const m = (v) => Store.money(v, g.type === 'cash' ? g.currency : '');
-    const title = g.type === 'sng' ? 'Sit & Go' : `Cash ${m(g.stakes.sb)}/${m(g.stakes.bb)}`;
+    const title = (g.game === 'omaha' ? 'Omaha ' : '') + (g.type === 'sng' ? 'Sit & Go' : `Cash ${m(g.stakes.sb)}/${m(g.stakes.bb)}`);
     let outcome = 'Unfinished';
     if (g.type === 'sng' && g.winner !== null) outcome = `${esc(g.players[g.winner].name)} won${g.stakes.stake ? ' ' + esc(Store.money(g.stakes.stake, g.currency)) : ''}`;
     else if (g.type === 'cash') {
@@ -4065,6 +4362,10 @@ summary small { display: block; color: var(--muted); }
     toggleSound() { prefs.muted = !prefs.muted; savePrefs(); applyPrefs(); toast(prefs.muted ? 'Sound off' : 'Sound on'); },
     toggleDeck() { prefs.fourColour = !prefs.fourColour; savePrefs(); applyPrefs(); },
     copyInvite,
+    timerFields: (t, shared) => timerFields(t, prefs.showDelay, shared),
+    readTimers,
+    describeTimers,
+    showDelay: () => prefs.showDelay,
   };
 
   /* ---------- wiring ---------- */
@@ -4089,6 +4390,7 @@ summary small { display: block; color: var(--muted); }
   $('#s-mate-face').onclick = () => edit('mate', () => { show('setup'); drawSetup(); });
   $('#s-mate-look').onclick = () => edit('mate', () => { show('setup'); drawSetup(); });
   for (const button of $$('#s-type button')) button.onclick = () => { prefs.type = button.dataset.v; savePrefs(); drawSetup(); };
+  for (const button of $$('#s-game button')) button.onclick = () => { prefs.game = button.dataset.v; savePrefs(); drawSetup(); };
   for (const [id, key, asNumber] of [['#s-currency', 'currency', false], ['#s-blinds', 'blinds', true], ['#s-buyin', 'buyIn', true], ['#s-stack', 'stack', true], ['#s-level', 'minutes', true]]) {
     $(id).onchange = (e) => { prefs[key] = asNumber ? Number(e.target.value) : e.target.value; savePrefs(); drawSetup(); };
   }
