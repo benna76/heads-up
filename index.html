@@ -199,6 +199,8 @@ label > input, label > select { color: var(--text); font-size: 1rem; }
 .card.mucked { opacity: 0.32; }
 .card.hi { box-shadow: 0 0 0 3px var(--gold), 0 0 16px rgba(232, 184, 75, 0.8); translate: 0 -4px; }
 .card.dim { filter: brightness(0.6); }
+/* Would have come, had nobody folded. */
+.card.rabbit { opacity: 0.72; outline: 2px dashed rgba(255, 255, 255, 0.75); outline-offset: 1px; }
 .card.mini { --cw: 25px; box-shadow: none; animation: none; }
 .slot { width: var(--cw); height: calc(var(--cw) * 1.4); border-radius: calc(var(--cw) * 0.11); border: 2px dashed rgba(255, 255, 255, 0.14); }
 @keyframes deal { from { opacity: 0; transform: translateY(-14px) scale(0.92); } }
@@ -671,6 +673,7 @@ summary small { display: block; color: var(--muted); }
       deck,
       holes,
       board: [],
+      rabbit: [],
       street: 'preflop',
       bet: [0, 0],
       total: [0, 0],
@@ -793,7 +796,7 @@ summary small { display: block; color: var(--muted); }
   function reveal(g, place, card) {
     const h = g.hand;
     if (!h) return false;
-    for (const list of [h.holes[0], h.holes[1], h.board, h.deck]) {
+    for (const list of [h.holes[0], h.holes[1], h.board, h.rabbit || [], h.deck]) {
       const at = list.indexOf('?' + place);
       if (at >= 0) { list[at] = card; return true; }
     }
@@ -811,6 +814,14 @@ summary small { display: block; color: var(--muted); }
     h.toAct = null;
     h.bet = [0, 0];
     h.result = { type: 'fold', winner, pot, hands: null };
+  }
+
+  /* A hand folded after the flop still shows how the board would have run out. These cards are
+     kept apart from the board, because they count for nothing. */
+  function rabbit(h) {
+    if (!h.board.length) return;
+    h.rabbit = [];
+    while (h.board.length + h.rabbit.length < 5) h.rabbit.push(h.deck.pop());
   }
 
   /* `seat` gives up the hand, whoever's turn it is: their cards can no longer be turned up. */
@@ -879,7 +890,7 @@ summary small { display: block; color: var(--muted); }
     h.actions.push(entry);
     h.acted[seat] = true;
     g.seq += 1;
-    if (action.type === 'fold') foldHand(g, seat);
+    if (action.type === 'fold') { foldHand(g, seat); rabbit(h); }
     else moveAction(g, seat);
     return entry;
   }
@@ -1699,6 +1710,7 @@ summary small { display: block; color: var(--muted); }
     return {
       n: int(h.n), sb: int(h.sb), bb: int(h.bb), button: h.button ? 1 : 0,
       board: cards(h.board),
+      rabbit: cards(h.rabbit),
       holes: [0, 1].map((i) => (h.holes && h.holes[i] ? cards(h.holes[i]) : null)),
       actions: (Array.isArray(h.actions) ? h.actions : []).slice(0, 80).map((a) => ({
         seat: a.seat ? 1 : 0, type: String(a.type).slice(0, 6), street: String(a.street).slice(0, 8),
@@ -2248,6 +2260,7 @@ summary small { display: block; color: var(--muted); }
         const sees = (s) => s === seat || h.revealed[s];
         const entry = {
           n: h.no, sb: h.sb, bb: h.bb, button: h.button, board: h.board.slice(),
+          rabbit: (h.rabbit || []).filter((c) => !Poker.hidden(c)),
           holes: [0, 1].map((s) => (sees(s) ? h.holes[s].slice() : null)),
           actions: h.actions.slice(), winner: h.result.winner, pot: h.result.pot, ended: h.result.type,
           names: [0, 1].map((s) => (h.result.hands && sees(s) ? h.result.hands[s].name : null)),
@@ -2312,7 +2325,8 @@ summary small { display: block; color: var(--muted); }
         if (state.ready[0] && state.ready[1]) later({ kind: 'deal' }, 600);
         return;
       }
-      later({ kind: 'deal' }, pause ? pause * 1000 : h.result.type === 'showdown' ? 7000 : 3800);
+      const usual = h.result.type === 'showdown' ? 7000 : h.rabbit && h.rabbit.length ? 6000 : 3800;
+      later({ kind: 'deal' }, pause ? pause * 1000 : usual);
     }
 
     /* Call after anything changes: books the hand, then schedules whatever comes next. */
@@ -2661,7 +2675,8 @@ summary small { display: block; color: var(--muted); }
       const h = hand();
       if (!channel || !deck || !h || h.deckNo !== deck.d || table.status.fault) return;
       const mineToo = h.revealed[seat] && !holding(h);
-      const owed = [...deck.holes[other], ...deck.board.slice(0, h.board.length), ...(mineToo ? deck.holes[seat] : [])];
+      const out = h.board.length + (h.rabbit ? h.rabbit.length : 0); // the board, and what would have come
+      const owed = [...deck.holes[other], ...deck.board.slice(0, out), ...(mineToo ? deck.holes[seat] : [])];
       const due = owed.filter((place) => !deck.sent.includes(place));
       if (!due.length) return;
       deck.sent.push(...due);
@@ -2851,6 +2866,7 @@ summary small { display: block; color: var(--muted); }
         const down = (places) => places.map((place) => '?' + place);
         h.holes = deck.holes.map(down);
         h.board = down(deck.board.slice(0, h.board.length));
+        if (h.rabbit) h.rabbit = down(deck.board.slice(h.board.length, h.board.length + h.rabbit.length));
         h.deck = h.deck.map((card, i) => '?' + i);
       }
       return state;
@@ -3390,10 +3406,14 @@ summary small { display: block; color: var(--muted); }
     $('#t-pot').textContent = `Pot ${fmt(pot)}`;
     const best = winningCards();
     setCards($('#t-board'), [0, 1, 2, 3, 4].map((i) => {
-      const c = h.board[i];
-      return c
-        ? { key: `${h.no}:${c}`, html: card(c), mark: best ? (best.has(c) ? 'hi' : 'dim') : '' }
-        : { key: 'slot', html: '<div class="slot"></div>' };
+      let c = h.board[i];
+      let mark = best ? (best.has(c) ? 'hi' : 'dim') : '';
+      if (!c) {
+        // Folded after the flop: what would have come, as soon as it has been turned over.
+        const next = (h.rabbit || [])[i - h.board.length];
+        if (next && !Poker.hidden(next)) { c = next; mark = 'rabbit'; }
+      }
+      return c ? { key: `${h.no}:${c}`, html: card(c), mark } : { key: 'slot', html: '<div class="slot"></div>' };
     }));
     $('#t-msg').textContent = resultLine();
     drawInfo();
@@ -3783,7 +3803,7 @@ summary small { display: block; color: var(--muted); }
       : folded ? `${n[folded.seat]} folded ${folded.street === 'preflop' ? 'before the flop' : 'on the ' + folded.street}` : '';
     const shown = [0, 1].filter((i) => h.holes[i]).map((i) => `<span>${esc(n[i])} ${h.holes[i].map((c) => card(c, 'mini')).join('')}</span>`).join('');
     return `<li><div><em>#${h.n}</em> <b>${esc(head)}</b></div><div class="muted">${esc(how)}</div>`
-      + (h.board.length ? `<div class="cards">${h.board.map((c) => card(c, 'mini')).join('')}</div>` : '')
+      + (h.board.length ? `<div class="cards">${h.board.map((c) => card(c, 'mini')).join('')}${(h.rabbit || []).map((c) => card(c, 'mini rabbit')).join('')}</div>` : '')
       + (shown ? `<div class="cards shown">${shown}</div>` : '') + '</li>';
   }
 
